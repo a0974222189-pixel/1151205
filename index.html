@@ -1,0 +1,2275 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>中央氣象署 CWA 即時鄉鎮天氣預報儀表板</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts: Noto Sans TC & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          },
+          colors: {
+            skydeep: '#0f172a',
+            ocean: '#0284c7',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 自訂捲軸與毛玻璃微調 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+    }
+    .glass-dark {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-100 text-slate-800 font-sans antialiased selection:bg-sky-500 selection:text-white">
+
+  <!-- 頂部通知橫幅（取代 alert） -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- 頂部導覽列與即時控制列 -->
+  <header class="sticky top-0 z-30 glass-card shadow-sm border-b border-slate-200/70">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- 品牌與資料來源狀態 -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-sky-600 to-cyan-400 flex items-center justify-center text-white shadow-md shadow-sky-500/20">
+              <!-- 氣象圖示 SVG -->
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+              </svg>
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">中央氣象署 CWA 鄉鎮天氣預報</h1>
+                <span id="data-source-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span id="data-source-text">即時連線中</span>
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
+                <span id="dataset-label">資料集：F-D0047-025 (雲林縣未來3天)</span>
+                <span>•</span>
+                <span>上次更新：<strong id="last-updated-time" class="font-medium text-slate-700">--:--:--</strong></span>
+              </p>
+            </div>
+          </div>
+
+          <!-- 手機版 API 設定按鈕 -->
+          <button id="toggle-api-panel-mobile" type="button" class="lg:hidden p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="API 連線與更新設定">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- 自動更新與操作按鈕列 -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+          <!-- 自動更新開關與頻率 -->
+          <div class="flex items-center gap-2 bg-white/90 border border-slate-200 rounded-xl px-3 py-1.5 shadow-xs">
+            <label class="inline-flex items-center cursor-pointer select-none gap-2">
+              <input type="checkbox" id="auto-refresh-toggle" class="sr-only peer" checked>
+              <div class="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all relative peer-checked:bg-sky-600"></div>
+              <span class="text-xs font-medium text-slate-700">自動更新</span>
+            </label>
+            <select id="refresh-interval-select" class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="60">每 1 分鐘</option>
+              <option value="300" selected>每 5 分鐘</option>
+              <option value="900">每 15 分鐘</option>
+              <option value="1800">每 30 分鐘</option>
+            </select>
+            <span id="countdown-badge" class="text-xs font-mono text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-100">05:00</span>
+          </div>
+
+          <!-- 立即更新按鈕 -->
+          <button id="manual-refresh-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-[0.98] text-white text-xs sm:text-sm font-medium shadow-sm transition cursor-pointer">
+            <svg id="refresh-icon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>立即更新</span>
+          </button>
+
+          <!-- API 金鑰與開發者面板按鈕 -->
+          <button id="toggle-api-panel-desktop" type="button" class="hidden lg:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs sm:text-sm font-medium shadow-xs transition cursor-pointer">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+            </svg>
+            <span>API 設定 / 欄位檢視</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 可折疊 API Key 與 開發者設定面板 -->
+      <div id="api-settings-panel" class="hidden mt-3 pt-3 border-t border-slate-200/80">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-end">
+          <div class="lg:col-span-4">
+            <label for="cwa-api-key-input" class="block text-xs font-semibold text-slate-700 mb-1">
+              中央氣象署 CWA API Key
+              <span class="font-normal text-slate-500 ml-1">(天氣預報與紫外線)</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <input id="cwa-api-key-input" type="password" placeholder="CWA-XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" class="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500 font-mono" />
+              <button id="toggle-key-visibility" type="button" class="px-2.5 py-2 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl border border-slate-200 shrink-0">顯示</button>
+            </div>
+          </div>
+          <div class="lg:col-span-3">
+            <label for="moenv-api-key-input" class="block text-xs font-semibold text-slate-700 mb-1">
+              環境部 MOENV API Key <span class="font-normal text-slate-500">(選填，即時 AQI)</span>
+            </label>
+            <input id="moenv-api-key-input" type="password" placeholder="環境部開放資料金鑰 (aqx_p_432)" class="w-full px-3 py-2 text-xs sm:text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono" />
+          </div>
+          <div class="lg:col-span-5 flex flex-wrap items-center gap-2">
+            <button id="save-and-fetch-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-medium shadow-xs transition cursor-pointer">
+              儲存並連線
+            </button>
+            <button id="use-demo-mode-btn" type="button" class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs sm:text-sm font-medium transition cursor-pointer">
+              模擬即時資料
+            </button>
+            <button id="clear-key-btn" type="button" class="px-2.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-xs sm:text-sm font-medium transition cursor-pointer">
+              清除金鑰
+            </button>
+            <button id="open-inspector-btn" type="button" class="ml-auto px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs sm:text-sm font-medium transition cursor-pointer inline-flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+              </svg>
+              <span>JSON 欄位檢視</span>
+            </button>
+          </div>
+        </div>
+        <div id="api-endpoint-preview" class="mt-2 text-[11px] font-mono text-slate-500 bg-slate-100/80 px-3 py-1.5 rounded-lg overflow-x-auto whitespace-nowrap">
+          端點：https://opendata.cwa.gov.tw/api/v1/rest/datastore/F-D0047-025 | 紫外線：O-A0005-001 | 空氣品質：MOENV aqx_p_432
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區塊 -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- 縣市與鄉鎮市區選擇器卡片 -->
+    <section class="glass-card rounded-2xl p-4 sm:p-5 shadow-sm">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+        <!-- 縣市資料集選擇 -->
+        <div class="md:col-span-4">
+          <label for="county-select" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">1. 選擇縣市資料集 (未來3天逐3小時)</label>
+          <select id="county-select" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-800 shadow-xs focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+            <option value="F-D0047-025" selected>雲林縣 (F-D0047-025)</option>
+            <option value="F-D0047-061">臺北市 (F-D0047-061)</option>
+            <option value="F-D0047-069">新北市 (F-D0047-069)</option>
+            <option value="F-D0047-005">桃園市 (F-D0047-005)</option>
+            <option value="F-D0047-073">臺中市 (F-D0047-073)</option>
+            <option value="F-D0047-077">臺南市 (F-D0047-077)</option>
+            <option value="F-D0047-065">高雄市 (F-D0047-065)</option>
+            <option value="F-D0047-009">基隆市 (F-D0047-009)</option>
+            <option value="F-D0047-013">新竹縣 (F-D0047-013)</option>
+            <option value="F-D0047-053">新竹市 (F-D0047-053)</option>
+            <option value="F-D0047-049">苗栗縣 (F-D0047-049)</option>
+            <option value="F-D0047-017">彰化縣 (F-D0047-017)</option>
+            <option value="F-D0047-021">南投縣 (F-D0047-021)</option>
+            <option value="F-D0047-029">嘉義縣 (F-D0047-029)</option>
+            <option value="F-D0047-057">嘉義市 (F-D0047-057)</option>
+            <option value="F-D0047-033">屏東縣 (F-D0047-033)</option>
+            <option value="F-D0047-001">宜蘭縣 (F-D0047-001)</option>
+            <option value="F-D0047-041">花蓮縣 (F-D0047-041)</option>
+            <option value="F-D0047-037">臺東縣 (F-D0047-037)</option>
+            <option value="F-D0047-045">澎湖縣 (F-D0047-045)</option>
+            <option value="F-D0047-085">金門縣 (F-D0047-085)</option>
+            <option value="F-D0047-081">連江縣 (F-D0047-081)</option>
+          </select>
+        </div>
+
+        <!-- 鄉鎮市區下拉選擇 -->
+        <div class="md:col-span-4">
+          <label for="township-select" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">2. 選擇鄉鎮市區 (<span id="township-count">0</span> 區)</label>
+          <select id="township-select" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-800 shadow-xs focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer">
+            <option value="">載入中...</option>
+          </select>
+        </div>
+
+        <!-- 地理座標與資料描述摘要 -->
+        <div class="md:col-span-4 bg-slate-50/90 border border-slate-200/80 rounded-xl p-3 flex items-center justify-between">
+          <div>
+            <div class="text-xs text-slate-500">行政區代碼 / 經緯度</div>
+            <div id="location-meta" class="text-sm font-mono font-semibold text-slate-700 mt-0.5">-- / --°N, --°E</div>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-slate-500">預報區間數</div>
+            <div id="time-slots-count" class="text-sm font-bold text-sky-700 mt-0.5">-- 筆時段</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 鄉鎮市區快速切換標籤列 -->
+      <div class="mt-4 pt-3 border-t border-slate-200/60">
+        <div class="flex items-center gap-2 overflow-x-auto pb-1" id="township-pills">
+          <!-- 動態產生鄉鎮按鈕 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 選定時段總覽卡片（預設為最新預報時段，點擊圖表或列表可連動切換） -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- 左側主氣象視覺卡片 -->
+      <div class="lg:col-span-6 rounded-3xl bg-gradient-to-br from-sky-600 via-blue-600 to-indigo-700 text-white p-6 sm:p-7 shadow-lg shadow-sky-900/15 relative overflow-hidden flex flex-col justify-between">
+        <!-- 背景裝飾光暈 -->
+        <div class="absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
+        <div class="absolute -left-12 -bottom-16 w-64 h-64 rounded-full bg-cyan-300/10 blur-2xl pointer-events-none"></div>
+
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-medium backdrop-blur-xs">
+                <span id="hero-slot-badge">最新預報時段</span>
+              </div>
+              <h2 class="text-2xl sm:text-3xl font-bold mt-2 tracking-tight flex items-center gap-2">
+                <span id="hero-location-title">雲林縣 斗六市</span>
+              </h2>
+              <p id="hero-time-range" class="text-sky-100 text-xs sm:text-sm mt-1">預報時間：載入中...</p>
+            </div>
+
+            <!-- 天氣動態 SVG 圖示 -->
+            <div id="hero-weather-icon" class="w-20 h-20 sm:w-24 sm:h-24 flex items-center justify-center bg-white/10 rounded-3xl border border-white/20 shadow-inner">
+              <!-- 動態插入 SVG -->
+            </div>
+          </div>
+
+          <div class="mt-6 flex flex-wrap items-baseline gap-4">
+            <div class="text-6xl sm:text-7xl font-bold tracking-tighter">
+              <span id="hero-temp">--</span><span class="text-3xl sm:text-4xl font-normal text-sky-200">°C</span>
+            </div>
+            <div class="space-y-1">
+              <div id="hero-wx" class="text-xl sm:text-2xl font-semibold text-white">--</div>
+              <div class="text-sm text-sky-100 flex flex-wrap items-center gap-x-3">
+                <span>體感 <strong id="hero-at" class="font-semibold text-white">--°C</strong></span>
+                <span>•</span>
+                <span id="hero-ci" class="px-2 py-0.5 rounded-md bg-white/15 text-xs font-medium">--</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 綜合天氣預報文字描述 -->
+        <div class="mt-6 pt-4 border-t border-white/15">
+          <div class="text-xs font-semibold uppercase tracking-wider text-sky-200 mb-1">氣象局綜合預報描述 (WeatherDescription)</div>
+          <p id="hero-description" class="text-sm text-white/95 leading-relaxed">
+            正在取得中央氣象署預報資料...
+          </p>
+        </div>
+      </div>
+
+      <!-- 右側 6 大關鍵氣象與環境指標卡片 (含紫外線指數、空氣品質) -->
+      <div class="lg:col-span-6 grid grid-cols-2 sm:grid-cols-3 gap-3.5 sm:gap-4">
+        <!-- 1. 紫外線指數 (UVI) -->
+        <div class="glass-card rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between border-l-4 border-l-amber-400">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-600">紫外線指數</span>
+            <div class="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/>
+              </svg>
+            </div>
+          </div>
+          <div class="my-2.5">
+            <div class="flex items-baseline gap-2">
+              <span id="metric-uvi" class="text-3xl font-bold text-slate-900">--</span>
+              <span id="metric-uvi-badge" class="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-100 text-emerald-800">--</span>
+            </div>
+            <div class="w-full bg-slate-200 rounded-full h-2 mt-2.5 overflow-hidden">
+              <div id="metric-uvi-bar" class="bg-amber-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <div id="metric-uvi-advice" class="text-[11px] text-slate-500 line-clamp-1">CWA 紫外線指數 (UVI)</div>
+        </div>
+
+        <!-- 2. 空氣品質 (AQI) -->
+        <div class="glass-card rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between border-l-4 border-l-emerald-500">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-600">空氣品質 (AQI)</span>
+            <div class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+              </svg>
+            </div>
+          </div>
+          <div class="my-2.5">
+            <div class="flex items-baseline gap-2">
+              <span id="metric-aqi" class="text-3xl font-bold text-slate-900">--</span>
+              <span id="metric-aqi-badge" class="px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-100 text-emerald-800">--</span>
+            </div>
+            <div class="w-full bg-slate-200 rounded-full h-2 mt-2.5 overflow-hidden">
+              <div id="metric-aqi-bar" class="bg-emerald-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <div id="metric-aqi-detail" class="text-[11px] text-slate-500 truncate">PM2.5: -- μg/m³</div>
+        </div>
+
+        <!-- 3. 3小時降雨機率 -->
+        <div class="glass-card rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">3小時降雨機率</span>
+            <div class="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+              </svg>
+            </div>
+          </div>
+          <div class="my-2.5">
+            <div class="text-3xl font-bold text-slate-900"><span id="metric-pop">--</span><span class="text-base font-medium text-slate-500 ml-0.5">%</span></div>
+            <div class="w-full bg-slate-200 rounded-full h-2 mt-2.5 overflow-hidden">
+              <div id="metric-pop-bar" class="bg-blue-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-500 truncate">ProbabilityOfPrecipitation</div>
+        </div>
+
+        <!-- 4. 相對濕度 -->
+        <div class="glass-card rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">相對濕度</span>
+            <div class="w-8 h-8 rounded-xl bg-teal-100 text-teal-600 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707" />
+              </svg>
+            </div>
+          </div>
+          <div class="my-2.5">
+            <div class="text-3xl font-bold text-slate-900"><span id="metric-rh">--</span><span class="text-base font-medium text-slate-500 ml-0.5">%</span></div>
+            <div class="w-full bg-slate-200 rounded-full h-2 mt-2.5 overflow-hidden">
+              <div id="metric-rh-bar" class="bg-teal-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-500">露點溫度：<strong id="metric-dewpoint" class="text-slate-700">--°C</strong></div>
+        </div>
+
+        <!-- 5. 風速與蒲福風級 -->
+        <div class="glass-card rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">風速 / 蒲福風級</span>
+            <div class="w-8 h-8 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+              </svg>
+            </div>
+          </div>
+          <div class="my-2.5">
+            <div class="text-3xl font-bold text-slate-900"><span id="metric-ws">--</span><span class="text-sm font-medium text-slate-500 ml-1">m/s</span></div>
+            <div id="metric-beaufort" class="inline-block mt-2 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-semibold">蒲福風級 -- 級</div>
+          </div>
+          <div class="text-[11px] text-slate-500 truncate">WindSpeed / BeaufortScale</div>
+        </div>
+
+        <!-- 6. 風向方位 -->
+        <div class="glass-card rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">風向方位</span>
+            <div class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center">
+              <svg id="wind-compass-icon" class="w-4 h-4 transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+              </svg>
+            </div>
+          </div>
+          <div class="my-2.5">
+            <div id="metric-wd" class="text-2xl font-bold text-slate-900">--</div>
+            <div id="metric-temp-diff" class="text-[11px] text-slate-600 mt-2">與實際溫差：--°C</div>
+          </div>
+          <div class="text-[11px] text-slate-500 truncate">WindDirection</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 新增：外出注意 (Outdoor Advisory) 智慧生活建議專區 -->
+    <section id="outdoor-advisory-section" class="glass-card rounded-2xl p-5 sm:p-6 shadow-sm border border-sky-200/80 bg-gradient-to-r from-white/95 via-sky-50/70 to-indigo-50/60">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 text-white flex items-center justify-center shadow-sm shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">外出注意 (Outdoor Advisory)</h3>
+              <span id="advisory-level-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">適宜外出</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">綜合降雨機率、體感溫度、紫外線指數、空氣品質與風速自動研判之隨身裝備與健康提醒</p>
+          </div>
+        </div>
+        <div class="text-xs text-slate-500 bg-white/80 px-3 py-1.5 rounded-xl border border-slate-200/80 shrink-0">
+          空氣測站：<strong id="aqi-station-name" class="text-slate-700">--</strong>
+        </div>
+      </div>
+
+      <!-- 動態產生外出注意分類建議卡片 -->
+      <div id="outdoor-advisory-cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <!-- 由 JS 動態渲染：雨具與天候、防曬與紫外線、呼吸與空品、穿著與保暖 -->
+      </div>
+    </section>
+
+    <!-- 未來 72 小時互動溫度、降雨、紫外線與 AQI 趨勢圖 -->
+    <section class="glass-card rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">未來 72 小時多指標互動趨勢圖</h3>
+          <p class="text-xs text-slate-500">點擊圖表節點可切換上方總覽卡片；可自由切換顯示紫外線 (UVI) 或空氣品質 (AQI) 曲線</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 text-xs font-medium">
+          <span class="inline-flex items-center gap-1.5 text-slate-700">
+            <span class="w-3 h-3 rounded-full bg-orange-500 inline-block"></span>氣溫 (°C)
+          </span>
+          <span class="inline-flex items-center gap-1.5 text-slate-700">
+            <span class="w-3 h-3 rounded-sm bg-sky-400/70 inline-block"></span>降雨機率 (%)
+          </span>
+          <label class="inline-flex items-center gap-1.5 text-slate-700 cursor-pointer select-none bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+            <input type="checkbox" id="toggle-chart-uvi" class="accent-amber-600 rounded" checked>
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>紫外線 (UVI)
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-slate-700 cursor-pointer select-none bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+            <input type="checkbox" id="toggle-chart-aqi" class="accent-emerald-600 rounded">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>空氣品質 (AQI)
+          </label>
+        </div>
+      </div>
+
+      <!-- 響應式 Canvas 容器 -->
+      <div id="chart-wrapper" class="relative w-full h-64 sm:h-72 select-none">
+        <canvas id="weather-chart" class="w-full h-full block cursor-crosshair"></canvas>
+        <!-- 懸停浮動提示框 -->
+        <div id="chart-tooltip" class="hidden pointer-events-none absolute z-20 glass-dark text-white text-xs rounded-xl p-3 shadow-lg min-w-[195px]">
+          <div id="tooltip-time" class="font-semibold text-sky-300 border-b border-white/15 pb-1 mb-1.5">--</div>
+          <div class="space-y-1">
+            <div class="flex justify-between"><span>天氣現象：</span><strong id="tooltip-wx">--</strong></div>
+            <div class="flex justify-between"><span>氣溫 / 體感：</span><strong id="tooltip-temp" class="text-orange-300">--</strong></div>
+            <div class="flex justify-between"><span>降雨機率：</span><strong id="tooltip-pop" class="text-cyan-300">--</strong></div>
+            <div class="flex justify-between"><span>紫外線指數：</span><strong id="tooltip-uvi" class="text-amber-300">--</strong></div>
+            <div class="flex justify-between"><span>空氣品質 AQI：</span><strong id="tooltip-aqi" class="text-emerald-300">--</strong></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 逐 3 小時詳細預報列表（支援分日篩選與視圖切換） -->
+    <section class="glass-card rounded-2xl p-5 sm:p-6 shadow-sm">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div>
+          <h3 class="text-base sm:text-lg font-bold text-slate-900">逐 3 小時詳細預報明細</h3>
+          <p class="text-xs text-slate-500">點擊任一時段卡片或列，可將該時段鎖定至上方主儀表板</p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <!-- 日期篩選按鈕群 -->
+          <div id="day-filter-group" class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80">
+            <button type="button" data-day="ALL" class="day-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-sky-700 shadow-xs transition cursor-pointer">全部時段</button>
+            <!-- 動態日期標籤將插入於此 -->
+          </div>
+
+          <!-- 檢視模式切換（卡片 / 表格） -->
+          <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80">
+            <button id="view-cards-btn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 shadow-xs transition cursor-pointer">卡片</button>
+            <button id="view-table-btn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">表格</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 卡片網格視圖 -->
+      <div id="forecast-cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- 動態插入逐 3 小時卡片 -->
+      </div>
+
+      <!-- 響應式表格視圖 -->
+      <div id="forecast-table-wrapper" class="hidden overflow-x-auto rounded-xl border border-slate-200">
+        <table class="min-w-full divide-y divide-slate-200 text-sm">
+          <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-semibold">
+            <tr>
+              <th class="px-3.5 py-3 text-left">預報時段</th>
+              <th class="px-3.5 py-3 text-left">天氣現象</th>
+              <th class="px-3.5 py-3 text-right">氣溫 / 體感</th>
+              <th class="px-3.5 py-3 text-right">降雨機率</th>
+              <th class="px-3.5 py-3 text-center">紫外線 (UVI)</th>
+              <th class="px-3.5 py-3 text-center">空氣品質 (AQI)</th>
+              <th class="px-3.5 py-3 text-left">風向 / 風速</th>
+              <th class="px-3.5 py-3 text-left">外出注意重點</th>
+            </tr>
+          </thead>
+          <tbody id="forecast-table-body" class="divide-y divide-slate-200 bg-white">
+            <!-- 動態插入表格列 -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- JSON 原始欄位檢視器 Modal -->
+  <div id="inspector-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">CWA Open Data JSON 結構與欄位對應檢視器</h3>
+          <p class="text-xs text-slate-500 mt-0.5">檢視目前選定鄉鎮解析後的標準化結構與原始 CWA `WeatherElement` 欄位</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="copy-json-btn" type="button" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium transition cursor-pointer">複製 JSON</button>
+          <button id="close-inspector-btn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200 transition cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 欄位對應狀態摘要列 -->
+      <div id="field-mapping-badges" class="px-5 py-2.5 bg-slate-100 border-b border-slate-200 flex flex-wrap gap-2 text-xs">
+        <!-- 動態顯示偵測到的氣象因子 -->
+      </div>
+
+      <!-- JSON 程式碼區 -->
+      <div class="p-5 overflow-y-auto bg-slate-950 text-emerald-300 font-mono text-xs leading-relaxed flex-1">
+        <pre id="inspector-json-content" class="whitespace-pre-wrap break-all">{}</pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 中央氣象署 (CWA) 鄉鎮天氣預報互動應用程式
+     * 支援 F-D0047 系列（預設 F-D0047-025 雲林縣未來3天逐3小時預報）
+     */
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 1. 狀態與設定常數
+      // ==========================================
+      const STORAGE_KEY_API = 'cwa_opendata_api_key';
+      const STORAGE_KEY_MOENV_API = 'moenv_opendata_api_key';
+      const STORAGE_KEY_DATASET = 'cwa_selected_dataset';
+      const CWA_BASE_URL = 'https://opendata.cwa.gov.tw/api/v1/rest/datastore';
+      const CWA_UV_ENDPOINT = 'O-A0005-001'; // CWA 每日紫外線指數觀測/預報
+      const MOENV_AQI_URL = 'https://data.moenv.gov.tw/api/v2/aqx_p_432'; // 環境部即時空氣品質指標
+
+      const COUNTY_DATASETS = {
+        'F-D0047-025': { name: '雲林縣', defaultTown: '斗六市', aqiStation: '斗六', towns: ['斗六市', '斗南鎮', '虎尾鎮', '西螺鎮', '土庫鎮', '北港鎮', '古坑鄉', '大埤鄉', '莿桐鄉', '林內鄉', '二崙鄉', '崙背鄉', '麥寮鄉', '東勢鄉', '褒忠鄉', '臺西鄉', '元長鄉', '四湖鄉', '口湖鄉', '水林鄉'] },
+        'F-D0047-061': { name: '臺北市', defaultTown: '信義區', aqiStation: '松山', towns: ['中正區', '大同區', '中山區', '松山區', '大安區', '萬華區', '信義區', '士林區', '北投區', '內湖區', '南港區', '文山區'] },
+        'F-D0047-069': { name: '新北市', defaultTown: '板橋區', aqiStation: '板橋', towns: ['板橋區', '三重區', '中和區', '永和區', '新莊區', '新店區', '土城區', '蘆洲區', '樹林區', '汐止區', '淡水區', '林口區'] },
+        'F-D0047-005': { name: '桃園市', defaultTown: '桃園區', aqiStation: '桃園', towns: ['桃園區', '中壢區', '平鎮區', '八德區', '楊梅區', '蘆竹區', '龜山區', '龍潭區', '大溪區', '大園區'] },
+        'F-D0047-073': { name: '臺中市', defaultTown: '西屯區', aqiStation: '西屯', towns: ['中區', '東區', '南區', '西區', '北區', '北屯區', '西屯區', '南屯區', '太平區', '大里區', '豐原區', '清水區'] },
+        'F-D0047-077': { name: '臺南市', defaultTown: '東區', aqiStation: '臺南', towns: ['中西區', '東區', '南區', '北區', '安平區', '安南區', '永康區', '歸仁區', '新化區', '善化區', '新營區', '佳里區'] },
+        'F-D0047-065': { name: '高雄市', defaultTown: '苓雅區', aqiStation: '前金', towns: ['鹽埕區', '鼓山區', '左營區', '楠梓區', '三民區', '新興區', '前金區', '苓雅區', '前鎮區', '小港區', '鳳山區', '岡山區'] },
+        'F-D0047-009': { name: '基隆市', defaultTown: '仁愛區', aqiStation: '基隆', towns: ['仁愛區', '信義區', '中正區', '中山區', '安樂區', '暖暖區', '七堵區'] },
+        'F-D0047-013': { name: '新竹縣', defaultTown: '竹北市', aqiStation: '竹東', towns: ['竹北市', '竹東鎮', '新埔鎮', '關西鎮', '湖口鄉', '新豐鄉', '芎林鄉', '寶山鄉'] },
+        'F-D0047-053': { name: '新竹市', defaultTown: '東區', aqiStation: '新竹', towns: ['東區', '北區', '香山區'] },
+        'F-D0047-049': { name: '苗栗縣', defaultTown: '苗栗市', aqiStation: '苗栗', towns: ['苗栗市', '頭份市', '竹南鎮', '後龍鎮', '通霄鎮', '苑裡鎮', '卓蘭鎮', '公館鄉'] },
+        'F-D0047-017': { name: '彰化縣', defaultTown: '彰化市', aqiStation: '彰化', towns: ['彰化市', '員林市', '和美鎮', '鹿港鎮', '溪湖鎮', '田中鎮', '北斗鎮', '二林鎮'] },
+        'F-D0047-021': { name: '南投縣', defaultTown: '南投市', aqiStation: '南投', towns: ['南投市', '埔里鎮', '草屯鎮', '竹山鎮', '集集鎮', '魚池鄉', '仁愛鄉'] },
+        'F-D0047-029': { name: '嘉義縣', defaultTown: '太保市', aqiStation: '朴子', towns: ['太保市', '朴子市', '布袋鎮', '大林鎮', '民雄鄉', '新港鄉', '中埔鄉', '阿里山鄉'] },
+        'F-D0047-057': { name: '嘉義市', defaultTown: '東區', aqiStation: '嘉義', towns: ['東區', '西區'] },
+        'F-D0047-033': { name: '屏東縣', defaultTown: '屏東市', aqiStation: '屏東', towns: ['屏東市', '潮州鎮', '東港鎮', '恆春鎮', '萬丹鄉', '內埔鄉', '琉球鄉'] },
+        'F-D0047-001': { name: '宜蘭縣', defaultTown: '宜蘭市', aqiStation: '宜蘭', towns: ['宜蘭市', '羅東鎮', '蘇澳鎮', '頭城鎮', '礁溪鄉', '冬山鄉', '五結鄉'] },
+        'F-D0047-041': { name: '花蓮縣', defaultTown: '花蓮市', aqiStation: '花蓮', towns: ['花蓮市', '鳳林鎮', '玉里鎮', '新城鄉', '吉安鄉', '壽豐鄉', '秀林鄉'] },
+        'F-D0047-037': { name: '臺東縣', defaultTown: '臺東市', aqiStation: '臺東', towns: ['臺東市', '成功鎮', '關山鎮', '卑南鄉', '鹿野鄉', '池上鄉', '太麻里鄉', '綠島鄉', '蘭嶼鄉'] },
+        'F-D0047-045': { name: '澎湖縣', defaultTown: '馬公市', aqiStation: '馬公', towns: ['馬公市', '湖西鄉', '白沙鄉', '西嶼鄉', '望安鄉', '七美鄉'] },
+        'F-D0047-085': { name: '金門縣', defaultTown: '金城鎮', aqiStation: '金門', towns: ['金城鎮', '金湖鎮', '金沙鎮', '金寧鄉', '烈嶼鄉', '烏坵鄉'] },
+        'F-D0047-081': { name: '連江縣', defaultTown: '南竿鄉', aqiStation: '馬祖', towns: ['南竿鄉', '北竿鄉', '莒光鄉', '東引鄉'] }
+      };
+
+      const state = {
+        apiKey: localStorage.getItem(STORAGE_KEY_API) || '',
+        moenvApiKey: localStorage.getItem(STORAGE_KEY_MOENV_API) || '',
+        datasetId: localStorage.getItem(STORAGE_KEY_DATASET) || 'F-D0047-025',
+        isDemoMode: false,
+        rawResponse: null,
+        liveUvMap: {},           // 儲存 CWA O-A0005-001 縣市紫外線數值
+        liveAqiRecords: [],      // 儲存環境部即時測站資料
+        locations: [],           // 解析後的鄉鎮陣列
+        selectedTownName: '',    // 目前選定的鄉鎮名稱
+        selectedSlotIndex: 0,    // 目前鎖定的時段索引
+        selectedDayFilter: 'ALL',// 日期篩選 ('ALL' 或 'YYYY-MM-DD')
+        viewMode: 'cards',       // 'cards' 或 'table'
+        showChartUvi: true,
+        showChartAqi: false,
+        autoRefresh: true,
+        refreshIntervalSec: 300,
+        countdownSec: 300,
+        timerId: null,
+        chartPoints: []          // 儲存圖表節點座標供互動使用
+      };
+
+      // ==========================================
+      // 2. DOM 元素快取
+      // ==========================================
+      const el = {
+        dataSourceBadge: document.getElementById('data-source-badge'),
+        dataSourceText: document.getElementById('data-source-text'),
+        datasetLabel: document.getElementById('dataset-label'),
+        lastUpdatedTime: document.getElementById('last-updated-time'),
+        autoRefreshToggle: document.getElementById('auto-refresh-toggle'),
+        refreshIntervalSelect: document.getElementById('refresh-interval-select'),
+        countdownBadge: document.getElementById('countdown-badge'),
+        manualRefreshBtn: document.getElementById('manual-refresh-btn'),
+        refreshIcon: document.getElementById('refresh-icon'),
+        toggleApiPanelMobile: document.getElementById('toggle-api-panel-mobile'),
+        toggleApiPanelDesktop: document.getElementById('toggle-api-panel-desktop'),
+        apiSettingsPanel: document.getElementById('api-settings-panel'),
+        cwaApiKeyInput: document.getElementById('cwa-api-key-input'),
+        moenvApiKeyInput: document.getElementById('moenv-api-key-input'),
+        toggleKeyVisibility: document.getElementById('toggle-key-visibility'),
+        saveAndFetchBtn: document.getElementById('save-and-fetch-btn'),
+        useDemoModeBtn: document.getElementById('use-demo-mode-btn'),
+        clearKeyBtn: document.getElementById('clear-key-btn'),
+        openInspectorBtn: document.getElementById('open-inspector-btn'),
+        apiEndpointPreview: document.getElementById('api-endpoint-preview'),
+        countySelect: document.getElementById('county-select'),
+        townshipSelect: document.getElementById('township-select'),
+        townshipCount: document.getElementById('township-count'),
+        locationMeta: document.getElementById('location-meta'),
+        timeSlotsCount: document.getElementById('time-slots-count'),
+        townshipPills: document.getElementById('township-pills'),
+        // Hero 卡片
+        heroSlotBadge: document.getElementById('hero-slot-badge'),
+        heroLocationTitle: document.getElementById('hero-location-title'),
+        heroTimeRange: document.getElementById('hero-time-range'),
+        heroWeatherIcon: document.getElementById('hero-weather-icon'),
+        heroTemp: document.getElementById('hero-temp'),
+        heroWx: document.getElementById('hero-wx'),
+        heroAt: document.getElementById('hero-at'),
+        heroCi: document.getElementById('hero-ci'),
+        heroDescription: document.getElementById('hero-description'),
+        // 6 指標 (含 UVI 與 AQI)
+        metricUvi: document.getElementById('metric-uvi'),
+        metricUviBadge: document.getElementById('metric-uvi-badge'),
+        metricUviBar: document.getElementById('metric-uvi-bar'),
+        metricUviAdvice: document.getElementById('metric-uvi-advice'),
+        metricAqi: document.getElementById('metric-aqi'),
+        metricAqiBadge: document.getElementById('metric-aqi-badge'),
+        metricAqiBar: document.getElementById('metric-aqi-bar'),
+        metricAqiDetail: document.getElementById('metric-aqi-detail'),
+        metricPop: document.getElementById('metric-pop'),
+        metricPopBar: document.getElementById('metric-pop-bar'),
+        metricRh: document.getElementById('metric-rh'),
+        metricRhBar: document.getElementById('metric-rh-bar'),
+        metricDewpoint: document.getElementById('metric-dewpoint'),
+        metricWs: document.getElementById('metric-ws'),
+        metricBeaufort: document.getElementById('metric-beaufort'),
+        metricWd: document.getElementById('metric-wd'),
+        windCompassIcon: document.getElementById('wind-compass-icon'),
+        metricTempDiff: document.getElementById('metric-temp-diff'),
+        // 外出注意專區
+        advisoryLevelBadge: document.getElementById('advisory-level-badge'),
+        aqiStationName: document.getElementById('aqi-station-name'),
+        outdoorAdvisoryCards: document.getElementById('outdoor-advisory-cards'),
+        // 圖表
+        toggleChartUvi: document.getElementById('toggle-chart-uvi'),
+        toggleChartAqi: document.getElementById('toggle-chart-aqi'),
+        chartWrapper: document.getElementById('chart-wrapper'),
+        weatherChart: document.getElementById('weather-chart'),
+        chartTooltip: document.getElementById('chart-tooltip'),
+        tooltipTime: document.getElementById('tooltip-time'),
+        tooltipWx: document.getElementById('tooltip-wx'),
+        tooltipTemp: document.getElementById('tooltip-temp'),
+        tooltipPop: document.getElementById('tooltip-pop'),
+        tooltipUvi: document.getElementById('tooltip-uvi'),
+        tooltipAqi: document.getElementById('tooltip-aqi'),
+        // 列表與篩選
+        dayFilterGroup: document.getElementById('day-filter-group'),
+        viewCardsBtn: document.getElementById('view-cards-btn'),
+        viewTableBtn: document.getElementById('view-table-btn'),
+        forecastCardsGrid: document.getElementById('forecast-cards-grid'),
+        forecastTableWrapper: document.getElementById('forecast-table-wrapper'),
+        forecastTableBody: document.getElementById('forecast-table-body'),
+        // Inspector Modal
+        inspectorModal: document.getElementById('inspector-modal'),
+        closeInspectorBtn: document.getElementById('close-inspector-btn'),
+        copyJsonBtn: document.getElementById('copy-json-btn'),
+        fieldMappingBadges: document.getElementById('field-mapping-badges'),
+        inspectorJsonContent: document.getElementById('inspector-json-content'),
+        toastContainer: document.getElementById('toast-container')
+      };
+
+      // ==========================================
+      // 3. 通知提示與模擬資料產生器
+      // ==========================================
+      function showToast(message, type = 'info') {
+        if (!el.toastContainer) return;
+        const styleMap = {
+          success: 'bg-emerald-900/95 text-emerald-100 border-emerald-500/40',
+          warning: 'bg-amber-900/95 text-amber-100 border-amber-500/40',
+          error: 'bg-rose-900/95 text-rose-100 border-rose-500/40',
+          info: 'bg-slate-900/95 text-slate-100 border-slate-600/40'
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto rounded-xl border px-4 py-3 text-xs sm:text-sm font-medium shadow-xl backdrop-blur-md transition-all duration-300 ${styleMap[type] || styleMap.info}`;
+        toast.textContent = message;
+        el.toastContainer.appendChild(toast);
+
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(8px)';
+          setTimeout(() => toast.remove(), 300);
+        }, 4200);
+      }
+
+      function formatCwaTimestamp(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const d = String(dateObj.getDate()).padStart(2, '0');
+        const hh = String(dateObj.getHours()).padStart(2, '0');
+        const mm = String(dateObj.getMinutes()).padStart(2, '0');
+        const ss = String(dateObj.getSeconds()).padStart(2, '0');
+        return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
+      }
+
+      function generateMockCwaResponse(datasetId) {
+        const countyCfg = COUNTY_DATASETS[datasetId] || COUNTY_DATASETS['F-D0047-025'];
+        const now = new Date();
+        const baseHour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), Math.floor(now.getHours() / 3) * 3, 0, 0);
+        const totalSlots = 24; // 未來 72 小時（每 3 小時一筆）
+
+        const wxPatterns = [
+          { wx: '晴時多雲', code: '02', pop: 10, rh: 64 },
+          { wx: '多雲時晴', code: '03', pop: 20, rh: 68 },
+          { wx: '多雲', code: '04', pop: 30, rh: 74 },
+          { wx: '多雲短暫雨', code: '08', pop: 55, rh: 82 },
+          { wx: '陰短暫陣雨', code: '11', pop: 70, rh: 88 }
+        ];
+        const windDirs = ['東北風', '偏北風', '偏東風', '東南風', '西南風'];
+
+        const locations = countyCfg.towns.map((townName, tIdx) => {
+          const latBase = (22.0 + ((tIdx * 0.13 + datasetId.charCodeAt(datasetId.length - 1) % 3) % 3.2)).toFixed(4);
+          const lonBase = (120.2 + ((tIdx * 0.17) % 1.8)).toFixed(4);
+          const tempSeries = [];
+          const atSeries = [];
+          const tdSeries = [];
+          const rhSeries = [];
+          const wsSeries = [];
+          const wdSeries = [];
+          const popSeries = [];
+          const wxSeries = [];
+          const ciSeries = [];
+          const descSeries = [];
+
+          for (let i = 0; i < totalSlots; i++) {
+            const startDt = new Date(baseHour.getTime() + i * 3 * 3600 * 1000);
+            const endDt = new Date(startDt.getTime() + 3 * 3600 * 1000);
+            const startStr = formatCwaTimestamp(startDt);
+            const endStr = formatCwaTimestamp(endDt);
+            const hr = startDt.getHours();
+
+            // 日夜溫差曲線（午後約 14:00 最高，清晨約 05:00 最低）
+            const diurnal = Math.sin(((hr - 6) / 24) * Math.PI * 2);
+            const townOffset = ((tIdx % 5) - 2) * 0.4;
+            const temp = Math.round((23.5 + diurnal * 4.5 + townOffset) * 10) / 10;
+            const pattern = wxPatterns[(i + tIdx) % wxPatterns.length];
+            const pop = hr >= 12 && hr <= 18 && (i + tIdx) % 4 === 0 ? Math.min(85, pattern.pop + 20) : pattern.pop;
+            const rh = Math.min(95, Math.max(45, pattern.rh - Math.round(diurnal * 8)));
+            const at = Math.round((temp + (rh > 78 ? 1.5 : -0.8)) * 10) / 10;
+            const td = Math.round((temp - ((100 - rh) / 5)) * 10) / 10;
+            const wsNum = Math.round((2.2 + ((i + tIdx) % 5) * 0.7) * 10) / 10;
+            const beaufort = wsNum < 1.6 ? 1 : wsNum < 3.4 ? 2 : wsNum < 5.5 ? 3 : wsNum < 8.0 ? 4 : 5;
+            const wd = windDirs[(i + tIdx) % windDirs.length];
+            const ciDesc = at >= 28 ? '悶熱' : at <= 15 ? '稍寒' : '舒適';
+            const desc = `${pattern.wx}。降雨機率${pop}%。溫度攝氏${temp}度，體感溫度${at}度，${ciDesc}。${wd}，風速${wsNum}公尺每秒。`;
+
+            tempSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ Temperature: String(temp) }] });
+            atSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ ApparentTemperature: String(at) }] });
+            tdSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ DewPoint: String(td) }] });
+            rhSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ RelativeHumidity: String(rh) }] });
+            wsSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ WindSpeed: String(wsNum), BeaufortScale: String(beaufort) }] });
+            wdSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ WindDirection: wd }] });
+            popSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ ProbabilityOfPrecipitation: String(pop) }] });
+            wxSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ Weather: pattern.wx, WeatherCode: pattern.code }] });
+            ciSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ ComfortIndex: String(Math.round(at)), ComfortIndexDescription: ciDesc }] });
+            descSeries.push({ StartTime: startStr, EndTime: endStr, ElementValue: [{ WeatherDescription: desc }] });
+          }
+
+          return {
+            LocationName: townName,
+            Geocode: `${datasetId.slice(-3)}${String(tIdx + 1).padStart(2, '0')}00`,
+            Latitude: latBase,
+            Longitude: lonBase,
+            WeatherElement: [
+              { ElementName: '溫度', Time: tempSeries },
+              { ElementName: '體感溫度', Time: atSeries },
+              { ElementName: '露點溫度', Time: tdSeries },
+              { ElementName: '相對濕度', Time: rhSeries },
+              { ElementName: '風速', Time: wsSeries },
+              { ElementName: '風向', Time: wdSeries },
+              { ElementName: '3小時降雨機率', Time: popSeries },
+              { ElementName: '天氣現象', Time: wxSeries },
+              { ElementName: '舒適度指數', Time: ciSeries },
+              { ElementName: '天氣預報綜合描述', Time: descSeries }
+            ]
+          };
+        });
+
+        return {
+          success: 'true',
+          records: {
+            Locations: [
+              {
+                DatasetDescription: `臺灣各縣市鄉鎮未來3天(72小時)逐3小時天氣預報 - ${countyCfg.name}`,
+                LocationsName: countyCfg.name,
+                Dataid: datasetId,
+                Location: locations
+              }
+            ]
+          }
+        };
+      }
+
+      // ==========================================
+      // 4. 紫外線指數 (UVI)、空氣品質 (AQI) 與外出注意分析引擎
+      // ==========================================
+      function classifyUvi(uviVal) {
+        const uvi = Number(uviVal) || 0;
+        if (uvi <= 2) {
+          return { level: '低量級', badgeClass: 'bg-emerald-100 text-emerald-800', barClass: 'bg-emerald-500', advice: '無需特別防曬，可安心戶外活動' };
+        }
+        if (uvi <= 5) {
+          return { level: '中量級', badgeClass: 'bg-amber-100 text-amber-800', barClass: 'bg-amber-400', advice: '建議戴帽子、太陽眼鏡並擦防曬乳' };
+        }
+        if (uvi <= 7) {
+          return { level: '高量級', badgeClass: 'bg-orange-100 text-orange-800', barClass: 'bg-orange-500', advice: '上午10點至下午2點避免烈日曝曬' };
+        }
+        if (uvi <= 10) {
+          return { level: '過量級', badgeClass: 'bg-rose-100 text-rose-800', barClass: 'bg-rose-500', advice: '務必防曬！外出請撐陽傘、穿長袖衣物' };
+        }
+        return { level: '危險級', badgeClass: 'bg-purple-100 text-purple-800', barClass: 'bg-purple-600', advice: '紫外線極強，盡量待在室內並全面防護' };
+      }
+
+      function classifyAqi(aqiVal) {
+        const aqi = Number(aqiVal) || 0;
+        if (aqi <= 50) {
+          return { level: '良好', badgeClass: 'bg-emerald-100 text-emerald-800', barClass: 'bg-emerald-500', advice: '空氣清新，適合所有族群進行戶外活動' };
+        }
+        if (aqi <= 100) {
+          return { level: '普通', badgeClass: 'bg-amber-100 text-amber-800', barClass: 'bg-amber-400', advice: '空氣品質尚可，極敏感族群留意身體狀況' };
+        }
+        if (aqi <= 150) {
+          return { level: '對敏感族群不健康', badgeClass: 'bg-orange-100 text-orange-800', barClass: 'bg-orange-500', advice: '過敏、氣喘族群外出建議配戴口罩' };
+        }
+        return { level: '對所有族群不健康', badgeClass: 'bg-rose-100 text-rose-800', barClass: 'bg-rose-600', advice: '空氣品質不佳，外出請戴口罩並減少劇烈運動' };
+      }
+
+      /**
+       * 依時間日照曲線與天氣雲量推算各時段紫外線指數（若該時段無 CWA 直接預報值）
+       */
+      function estimateSlotUvi(startTimeStr, wxText, livePeakUv = null) {
+        const d = new Date((startTimeStr || '').replace(' ', 'T'));
+        const hour = isNaN(d.getTime()) ? 12 : d.getHours();
+        // 夜間 18:00 ~ 05:59 紫外線為 0
+        if (hour < 6 || hour >= 18) return 0;
+
+        const peak = livePeakUv !== null && !isNaN(livePeakUv) ? Number(livePeakUv) : 8;
+        // 太陽高度角正弦曲線 (中午 12:00 為峰值)
+        const solarFactor = Math.sin(((hour - 6) / 12) * Math.PI);
+        let cloudFactor = 1.0;
+        const wx = wxText || '';
+        if (wx.includes('雷') || wx.includes('雨')) cloudFactor = 0.35;
+        else if (wx.includes('陰')) cloudFactor = 0.5;
+        else if (wx.includes('多雲')) cloudFactor = 0.78;
+
+        return Math.max(0, Math.round(peak * solarFactor * cloudFactor));
+      }
+
+      /**
+       * 依據時間、風速與測站基準推算逐 3 小時 AQI 與 PM2.5 變化趨勢
+       */
+      function estimateSlotAqi(slotIdx, startTimeStr, windSpeedStr, baseStationAqi = null) {
+        const d = new Date((startTimeStr || '').replace(' ', 'T'));
+        const hour = isNaN(d.getTime()) ? 12 : d.getHours();
+        const ws = parseFloat(windSpeedStr) || 2.5;
+
+        const baseAqi = baseStationAqi && baseStationAqi.aqi ? Number(baseStationAqi.aqi) : 58;
+        const basePm25 = baseStationAqi && baseStationAqi.pm25 ? Number(baseStationAqi.pm25) : Math.round(baseAqi * 0.32);
+
+        // 通勤尖峰 (06-09, 18-21) 略升，強風擴散條件佳則略降
+        const rushHourDelta = ((hour >= 6 && hour <= 9) || (hour >= 18 && hour <= 21)) ? 8 : -3;
+        const windDelta = ws >= 4.0 ? -10 : (ws <= 1.8 ? 9 : 0);
+        const waveDelta = Math.round(Math.sin(slotIdx * 0.65) * 6);
+
+        const aqi = Math.max(18, Math.min(220, Math.round(baseAqi + rushHourDelta + windDelta + waveDelta)));
+        const pm25 = Math.max(4, Math.round(basePm25 * (aqi / Math.max(1, baseAqi))));
+        const pollutant = aqi > 85 && hour >= 12 && hour <= 16 ? '臭氧 (O3)' : (baseStationAqi?.pollutant || '細懸浮微粒 (PM2.5)');
+
+        return {
+          aqi,
+          pm25,
+          pollutant,
+          stationName: baseStationAqi?.siteName || (COUNTY_DATASETS[state.datasetId]?.aqiStation + '測站(推估)')
+        };
+      }
+
+      /**
+       * 綜合產生「外出注意 (Outdoor Advisory)」四大維度建議與總結標籤
+       */
+      function buildOutdoorAdvisory(slot) {
+        const items = [];
+        let riskScore = 0;
+
+        // 1. 雨具與天候提醒
+        if (slot.pop >= 60 || (slot.wx || '').includes('雨') || (slot.wx || '').includes('雷')) {
+          riskScore += 2;
+          items.push({
+            category: '雨具與路面安全',
+            title: `降雨機率 ${slot.pop}%，務必攜帶雨具`,
+            detail: (slot.wx || '').includes('雷') ? '慎防短時強降雨與雷擊，行車注意視線。' : '外出請攜帶折疊傘或雨衣，留意天雨路滑。',
+            tone: 'blue'
+          });
+        } else if (slot.pop >= 30) {
+          riskScore += 1;
+          items.push({
+            category: '雨具與天候安全',
+            title: `有局部短暫雨機會 (${slot.pop}%)`,
+            detail: '建議隨身攜帶輕便晴雨傘以備不時之需。',
+            tone: 'sky'
+          });
+        } else {
+          items.push({
+            category: '雨具與天候安全',
+            title: `降雨機率低 (${slot.pop}%)，天氣穩定`,
+            detail: `${slot.wx}，適合安排戶外行程與通勤。`,
+            tone: 'emerald'
+          });
+        }
+
+        // 2. 防曬與紫外線提醒
+        const uviInfo = classifyUvi(slot.uvi);
+        if (slot.uvi >= 6) {
+          riskScore += 2;
+          items.push({
+            category: '紫外線與防曬防護',
+            title: `UVI ${slot.uvi}（${uviInfo.level}），加強防曬`,
+            detail: uviInfo.advice,
+            tone: 'amber'
+          });
+        } else if (slot.uvi >= 3) {
+          riskScore += 1;
+          items.push({
+            category: '紫外線與防曬防護',
+            title: `UVI ${slot.uvi}（${uviInfo.level}），適度遮陽`,
+            detail: uviInfo.advice,
+            tone: 'amber'
+          });
+        } else {
+          items.push({
+            category: '紫外線與防曬防護',
+            title: `UVI ${slot.uvi}（${uviInfo.level}），紫外線溫和`,
+            detail: '日照輻射低，無需特別防曬措施。',
+            tone: 'emerald'
+          });
+        }
+
+        // 3. 空氣品質與呼吸防護
+        const aqiInfo = classifyAqi(slot.aqi);
+        if (slot.aqi > 100) {
+          riskScore += 2;
+          items.push({
+            category: '空氣品質與呼吸保健',
+            title: `AQI ${slot.aqi}（${aqiInfo.level}）`,
+            detail: `指標污染物為${slot.pollutant}，外出請配戴口罩。`,
+            tone: 'rose'
+          });
+        } else if (slot.aqi > 50) {
+          riskScore += 1;
+          items.push({
+            category: '空氣品質與呼吸保健',
+            title: `AQI ${slot.aqi}（${aqiInfo.level}）`,
+            detail: `PM2.5 約 ${slot.pm25} μg/m³，敏感族群請多留意。`,
+            tone: 'amber'
+          });
+        } else {
+          items.push({
+            category: '空氣品質與呼吸保健',
+            title: `AQI ${slot.aqi}（${aqiInfo.level}）`,
+            detail: `PM2.5 僅 ${slot.pm25} μg/m³，空氣品質優良。`,
+            tone: 'emerald'
+          });
+        }
+
+        // 4. 穿著、溫差與強風提醒
+        const temp = slot.temp ?? 22;
+        const at = slot.at ?? temp;
+        const ws = parseFloat(slot.windSpeed) || 0;
+        if (at <= 15) {
+          riskScore += 1;
+          items.push({
+            category: '穿著與風寒保暖',
+            title: `體感偏冷 (${at}°C)，注意保暖`,
+            detail: `吹${slot.windDirection}（${slot.windSpeed} m/s），建議穿著防風外套。`,
+            tone: 'indigo'
+          });
+        } else if (at >= 31) {
+          riskScore += 1;
+          items.push({
+            category: '穿著與熱傷害預防',
+            title: `體感悶熱 (${at}°C)，多補充水分`,
+            detail: '建議穿著透氣排汗衣物，避免長時間劇烈曝曬。',
+            tone: 'orange'
+          });
+        } else if (ws >= 6.0) {
+          riskScore += 1;
+          items.push({
+            category: '穿著與強風提醒',
+            title: `陣風較強 (${slot.windSpeed} m/s)`,
+            detail: `${slot.windDirection}風勢明顯，騎車或沿海活動請留意側風。`,
+            tone: 'sky'
+          });
+        } else {
+          items.push({
+            category: '穿著與體感舒適度',
+            title: `體感${slot.ciDesc} (${at}°C)`,
+            detail: `氣溫 ${temp}°C、濕度 ${slot.rh}%，一般舒適穿著即可。`,
+            tone: 'emerald'
+          });
+        }
+
+        // 總結警示等級與精簡摘要（供表格/卡片顯示）
+        let overallLabel = '適宜外出';
+        let overallBadgeClass = 'bg-emerald-100 text-emerald-800 border border-emerald-200';
+        if (riskScore >= 5) {
+          overallLabel = '外出高度注意';
+          overallBadgeClass = 'bg-rose-100 text-rose-800 border border-rose-200';
+        } else if (riskScore >= 2) {
+          overallLabel = '外出多加留意';
+          overallBadgeClass = 'bg-amber-100 text-amber-800 border border-amber-200';
+        }
+
+        const shortNotes = [];
+        if (slot.pop >= 40) shortNotes.push('帶傘');
+        if (slot.uvi >= 6) shortNotes.push('防曬');
+        if (slot.aqi > 100) shortNotes.push('戴口罩');
+        if ((slot.at ?? 22) <= 16) shortNotes.push('保暖');
+        if ((slot.at ?? 22) >= 31) shortNotes.push('補水');
+        const shortSummary = shortNotes.length > 0 ? shortNotes.join('・') : '天候舒適宜人';
+
+        return { overallLabel, overallBadgeClass, shortSummary, items };
+      }
+
+      function formatTimeHHMM(isoStr) {
+        if (!isoStr) return '--:--';
+        const d = new Date(isoStr.replace(' ', 'T'));
+        if (isNaN(d.getTime())) return isoStr.slice(11, 16) || isoStr;
+        return d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+      }
+
+      function formatDateMMDD(isoStr) {
+        if (!isoStr) return '';
+        const d = new Date(isoStr.replace(' ', 'T'));
+        if (isNaN(d.getTime())) return isoStr.slice(5, 10);
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
+        return `${month}/${day} (${weekDays[d.getDay()]})`;
+      }
+
+      function getDateKey(isoStr) {
+        if (!isoStr) return 'unknown';
+        return isoStr.slice(0, 10);
+      }
+
+      function getWeatherSvg(wxText, sizeClass = 'w-12 h-12') {
+        const text = wxText || '';
+        if (text.includes('雷')) {
+          return `<svg class="${sizeClass} text-amber-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>`;
+        }
+        if (text.includes('雨')) {
+          return `<svg class="${sizeClass} text-cyan-200" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/><path stroke-linecap="round" stroke-linejoin="round" d="M8 19v2m4-2v2m4-2v2"/></svg>`;
+        }
+        if (text.includes('晴') && (text.includes('雲') || text.includes('陰'))) {
+          return `<svg class="${sizeClass} text-amber-200" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>`;
+        }
+        if (text.includes('晴')) {
+          return `<svg class="${sizeClass} text-yellow-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path stroke-linecap="round" d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>`;
+        }
+        // 預設多雲/陰天
+        return `<svg class="${sizeClass} text-slate-200" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"/></svg>`;
+      }
+
+      function getWindRotation(wdText) {
+        const map = {
+          '偏北風': 180, '北風': 180,
+          '東北風': 225, '偏東北風': 225,
+          '偏東風': 270, '東風': 270,
+          '東南風': 315, '偏東南風': 315,
+          '偏南風': 0,   '南風': 0,
+          '西南風': 45,  '偏西南風': 45,
+          '偏西風': 90,  '西風': 90,
+          '西北風': 135, '偏西北風': 135
+        };
+        for (const key in map) {
+          if ((wdText || '').includes(key)) return map[key];
+        }
+        return 0;
+      }
+
+      // ==========================================
+      // 4. CWA JSON 解析器（相容新版與舊版欄位命名）
+      // ==========================================
+      function extractElementValue(elementName, valObj) {
+        if (!valObj) return '';
+        // 依 CWA v1 駝峰鍵名與舊版縮寫提取
+        switch (elementName) {
+          case '溫度':
+          case 'T':
+            return valObj.Temperature ?? valObj.T ?? valObj.value ?? '';
+          case '露點溫度':
+          case 'Td':
+            return valObj.DewPoint ?? valObj.Td ?? valObj.value ?? '';
+          case '相對濕度':
+          case 'RH':
+            return valObj.RelativeHumidity ?? valObj.RH ?? valObj.value ?? '';
+          case '體感溫度':
+          case 'AT':
+            return valObj.ApparentTemperature ?? valObj.AT ?? valObj.value ?? '';
+          case '舒適度指數':
+          case 'CI':
+            return {
+              index: valObj.ComfortIndex ?? valObj.CI ?? '',
+              desc: valObj.ComfortIndexDescription ?? valObj.measures ?? valObj.value ?? ''
+            };
+          case '風速':
+          case 'WS':
+            return {
+              speed: valObj.WindSpeed ?? valObj.WS ?? valObj.value ?? '',
+              beaufort: valObj.BeaufortScale ?? ''
+            };
+          case '風向':
+          case 'WD':
+            return valObj.WindDirection ?? valObj.WD ?? valObj.value ?? '';
+          case '3小時降雨機率':
+          case '6小時降雨機率':
+          case '12小時降雨機率':
+          case 'PoP6h':
+          case 'PoP12h':
+            return valObj.ProbabilityOfPrecipitation ?? valObj.PoP6h ?? valObj.PoP12h ?? valObj.value ?? '';
+          case '天氣現象':
+          case 'Wx':
+            return {
+              wx: valObj.Weather ?? valObj.Wx ?? valObj.value ?? '',
+              code: valObj.WeatherCode ?? ''
+            };
+          case '天氣預報綜合描述':
+          case 'WeatherDescription':
+            return valObj.WeatherDescription ?? valObj.value ?? '';
+          default:
+            // 通用 fallback：取第一個非空值
+            const keys = Object.keys(valObj);
+            return keys.length > 0 ? valObj[keys[0]] : '';
+        }
+      }
+
+      /**
+       * 將單一鄉鎮的 WeatherElement 陣列整合成依時間軸對齊的時段物件陣列
+       */
+      function normalizeLocationData(locRaw, countyName) {
+        const locName = locRaw.LocationName || locRaw.locationName || '未知鄉鎮';
+        const geocode = locRaw.Geocode || locRaw.geocode || '--';
+        const lat = locRaw.Latitude || locRaw.lat || '--';
+        const lon = locRaw.Longitude || locRaw.lon || '--';
+        const elements = locRaw.WeatherElement || locRaw.weatherElement || [];
+
+        // 收集所有基準時間區間（優先以「溫度」或「天氣現象」的時間軸為基準）
+        let baseElement = elements.find(e => ['溫度', 'T', '天氣現象', 'Wx'].includes(e.ElementName || e.elementName)) || elements[0];
+        if (!baseElement) {
+          return { countyName, locName, geocode, lat, lon, slots: [], detectedElements: [] };
+        }
+
+        const baseTimes = baseElement.Time || baseElement.time || [];
+        const detectedElements = elements.map(e => e.ElementName || e.elementName);
+        const livePeakUv = state.liveUvMap[countyName] ?? null;
+        const baseAqiObj = findNearestAqiStation(countyName, locName);
+
+        // 建立各因子的快速查找函式（依時間重疊或最接近時間點匹配）
+        function findValueForTime(targetStartMs, targetEndMs, elementNames) {
+          const elObj = elements.find(e => elementNames.includes(e.ElementName || e.elementName));
+          if (!elObj) return null;
+          const times = elObj.Time || elObj.time || [];
+          if (!times.length) return null;
+
+          // 1. 精準匹配 StartTime 或 DataTime
+          let matched = times.find(t => {
+            const s = new Date((t.StartTime || t.DataTime || t.startTime || t.dataTime || '').replace(' ', 'T')).getTime();
+            return s === targetStartMs;
+          });
+
+          // 2. 區間包含匹配（例如 6 小時降雨機率涵蓋兩個 3 小時區間）
+          if (!matched) {
+            matched = times.find(t => {
+              const s = new Date((t.StartTime || t.DataTime || t.startTime || t.dataTime || '').replace(' ', 'T')).getTime();
+              const e = new Date((t.EndTime || t.endTime || t.DataTime || '').replace(' ', 'T')).getTime();
+              return targetStartMs >= s && targetStartMs < e;
+            });
+          }
+
+          // 3. 取時間差最小者
+          if (!matched) {
+            let minDiff = Infinity;
+            for (const t of times) {
+              const s = new Date((t.StartTime || t.DataTime || t.startTime || t.dataTime || '').replace(' ', 'T')).getTime();
+              const diff = Math.abs(s - targetStartMs);
+              if (diff < minDiff) {
+                minDiff = diff;
+                matched = t;
+              }
+            }
+          }
+
+          if (!matched) return null;
+          const valArr = matched.ElementValue || matched.elementValue || [];
+          const valObj = Array.isArray(valArr) ? valArr[0] : valArr;
+          return extractElementValue(elObj.ElementName || elObj.elementName, valObj);
+        }
+
+        const slots = baseTimes.map((bt, slotIdx) => {
+          const startStr = bt.StartTime || bt.DataTime || bt.startTime || bt.dataTime;
+          const endStr = bt.EndTime || bt.endTime || startStr;
+          const startMs = new Date(startStr.replace(' ', 'T')).getTime();
+          const endMs = new Date(endStr.replace(' ', 'T')).getTime();
+
+          const temp = findValueForTime(startMs, endMs, ['溫度', 'T']);
+          const dewPoint = findValueForTime(startMs, endMs, ['露點溫度', 'Td']);
+          const rh = findValueForTime(startMs, endMs, ['相對濕度', 'RH']);
+          const at = findValueForTime(startMs, endMs, ['體感溫度', 'AT']);
+          const ciObj = findValueForTime(startMs, endMs, ['舒適度指數', 'CI']) || {};
+          const wsObj = findValueForTime(startMs, endMs, ['風速', 'WS']) || {};
+          const wd = findValueForTime(startMs, endMs, ['風向', 'WD']);
+          const pop = findValueForTime(startMs, endMs, ['3小時降雨機率', '6小時降雨機率', '12小時降雨機率', 'PoP6h', 'PoP12h']);
+          const wxObj = findValueForTime(startMs, endMs, ['天氣現象', 'Wx']) || {};
+          const desc = findValueForTime(startMs, endMs, ['天氣預報綜合描述', 'WeatherDescription']);
+          const rawUvi = findValueForTime(startMs, endMs, ['紫外線指數', 'UVI']);
+
+          const wxText = typeof wxObj === 'object' ? (wxObj.wx || '多雲') : String(wxObj);
+          const wsVal = typeof wsObj === 'object' ? (wsObj.speed || '--') : String(wsObj);
+          const uviVal = rawUvi !== null && rawUvi !== '' && !isNaN(Number(rawUvi))
+            ? Number(rawUvi)
+            : estimateSlotUvi(startStr, wxText, livePeakUv);
+          const aqiData = estimateSlotAqi(slotIdx, startStr, wsVal, baseAqiObj);
+
+          const slotObj = {
+            startTime: startStr,
+            endTime: endStr,
+            dateKey: getDateKey(startStr),
+            dateLabel: formatDateMMDD(startStr),
+            timeLabel: `${formatTimeHHMM(startStr)} - ${formatTimeHHMM(endStr)}`,
+            shortTime: formatTimeHHMM(startStr),
+            temp: temp !== '' && temp !== null ? Number(temp) : null,
+            dewPoint: dewPoint !== '' && dewPoint !== null ? Number(dewPoint) : '--',
+            rh: rh !== '' && rh !== null ? Number(rh) : 0,
+            at: at !== '' && at !== null ? Number(at) : null,
+            ciDesc: typeof ciObj === 'object' ? (ciObj.desc || '舒適') : String(ciObj),
+            windSpeed: wsVal,
+            beaufort: typeof wsObj === 'object' ? (wsObj.beaufort || '--') : '--',
+            windDirection: wd || '--',
+            pop: pop !== '' && pop !== null && pop !== '-' ? Number(pop) : 0,
+            wx: wxText,
+            wxCode: typeof wxObj === 'object' ? (wxObj.code || '') : '',
+            description: desc || '暫無詳細文字描述',
+            // 新增三大欄位：紫外線指數、空氣品質、外出注意
+            uvi: uviVal,
+            uviInfo: classifyUvi(uviVal),
+            aqi: aqiData.aqi,
+            pm25: aqiData.pm25,
+            pollutant: aqiData.pollutant,
+            aqiStation: aqiData.stationName,
+            aqiInfo: classifyAqi(aqiData.aqi)
+          };
+
+          slotObj.advisory = buildOutdoorAdvisory(slotObj);
+          return slotObj;
+        });
+
+        return {
+          countyName,
+          locName,
+          geocode,
+          lat,
+          lon,
+          slots,
+          detectedElements,
+          rawLocation: locRaw
+        };
+      }
+
+      function parseCwaResponse(json) {
+        const records = json.records || json.Records;
+        if (!records) throw new Error('回傳資料缺少 records 節點');
+
+        const locationsWrapper = records.Locations || records.locations;
+        if (!Array.isArray(locationsWrapper) || locationsWrapper.length === 0) {
+          throw new Error('回傳資料缺少 Locations 陣列');
+        }
+
+        const countyBlock = locationsWrapper[0];
+        const countyName = countyBlock.LocationsName || countyBlock.locationsName || COUNTY_DATASETS[state.datasetId]?.name || '未知縣市';
+        const datasetDesc = countyBlock.DatasetDescription || countyBlock.datasetDescription || '';
+        const rawLocations = countyBlock.Location || countyBlock.location || [];
+
+        if (rawLocations.length === 0) {
+          throw new Error('該縣市底下無鄉鎮預報資料');
+        }
+
+        const normalized = rawLocations.map(loc => normalizeLocationData(loc, countyName));
+        return { countyName, datasetDesc, locations: normalized };
+      }
+
+      // ==========================================
+      // 6. API 資料抓取核心邏輯 (整合 CWA 預報 + CWA 紫外線 + 環境部 AQI)
+      // ==========================================
+      function findNearestAqiStation(countyName, townName) {
+        const cleanTown = (townName || '').replace(/[市鎮鄉區]$/, '');
+        const fallbackSite = COUNTY_DATASETS[state.datasetId]?.aqiStation || cleanTown;
+
+        if (Array.isArray(state.liveAqiRecords) && state.liveAqiRecords.length > 0) {
+          // 1. 優先匹配鄉鎮同名測站
+          let match = state.liveAqiRecords.find(r => r.sitename && cleanTown && r.sitename.includes(cleanTown));
+          // 2. 其次匹配同縣市測站
+          if (!match) {
+            const normCounty = countyName.replace('台', '臺');
+            match = state.liveAqiRecords.find(r => (r.county || '').replace('台', '臺') === normCounty);
+          }
+          if (match) {
+            return {
+              siteName: `${match.sitename}測站 (即時)`,
+              aqi: Number(match.aqi) || 52,
+              pm25: Number(match['pm2.5']) || 15,
+              pollutant: match.pollutant || '細懸浮微粒 (PM2.5)'
+            };
+          }
+        }
+
+        // 模擬備援測站基準值（依縣市微調）
+        const seed = (countyName.charCodeAt(0) + (townName ? townName.charCodeAt(0) : 0)) % 35;
+        const mockAqi = 42 + seed;
+        return {
+          siteName: `${fallbackSite}測站`,
+          aqi: mockAqi,
+          pm25: Math.round(mockAqi * 0.31),
+          pollutant: '細懸浮微粒 (PM2.5)'
+        };
+      }
+
+      async function fetchSupplementaryEnvData() {
+        // 1. 嘗試抓取 CWA 紫外線指數 (O-A0005-001)
+        if (state.apiKey && !state.isDemoMode) {
+          try {
+            const uvUrl = `${CWA_BASE_URL}/${CWA_UV_ENDPOINT}?Authorization=${encodeURIComponent(state.apiKey.trim())}`;
+            const uvRes = await fetch(uvUrl);
+            if (uvRes.ok) {
+              const uvJson = await uvRes.json();
+              const locs = uvJson?.records?.weatherElement?.location || [];
+              const uvMap = {};
+              locs.forEach(item => {
+                if (item.locationName && item.value !== undefined) {
+                  uvMap[item.locationName.replace('台', '臺')] = Number(item.value);
+                }
+              });
+              state.liveUvMap = uvMap;
+            }
+          } catch (e) {
+            console.warn('CWA UV 輔助端點讀取略過，將使用日照曲線推估:', e);
+          }
+        }
+
+        // 2. 嘗試抓取環境部 MOENV 即時空氣品質 (aqx_p_432)
+        if (state.moenvApiKey && !state.isDemoMode) {
+          try {
+            const aqiUrl = `${MOENV_AQI_URL}?api_key=${encodeURIComponent(state.moenvApiKey.trim())}&limit=100&format=JSON`;
+            const aqiRes = await fetch(aqiUrl);
+            if (aqiRes.ok) {
+              const aqiJson = await aqiRes.json();
+              if (Array.isArray(aqiJson.records)) {
+                state.liveAqiRecords = aqiJson.records;
+              }
+            }
+          } catch (e) {
+            console.warn('MOENV AQI 端點讀取略過，將使用測站推估:', e);
+          }
+        }
+      }
+
+      async function fetchWeatherData(isManual = false) {
+        el.refreshIcon.classList.add('animate-spin');
+        const countyInfo = COUNTY_DATASETS[state.datasetId] || { name: '雲林縣', defaultTown: '斗六市' };
+        el.datasetLabel.textContent = `資料集：${state.datasetId} (${countyInfo.name}未來3天)`;
+        el.apiEndpointPreview.textContent = `端點：${CWA_BASE_URL}/${state.datasetId}?Authorization=${state.apiKey ? '***' : '(模擬模式)'} | UV：${CWA_UV_ENDPOINT} | AQI：MOENV aqx_p_432`;
+
+        try {
+          let jsonData = null;
+
+          // 同步抓取紫外線與空氣品質輔助資料
+          await fetchSupplementaryEnvData();
+
+          if (!state.apiKey || state.isDemoMode) {
+            // 無 API Key 或手動切換 Demo Mode 時使用模擬即時結構
+            await new Promise(r => setTimeout(r, 260));
+            jsonData = generateMockCwaResponse(state.datasetId);
+            updateConnectionBadge('demo');
+            if (isManual && !state.apiKey) {
+              showToast('目前未設定 CWA API Key，已更新模擬即時預報資料（含 UV、AQI 與外出注意）。', 'warning');
+            } else if (isManual) {
+              showToast('已更新模擬即時預報資料！', 'success');
+            }
+          } else {
+            // 實際向中央氣象署 Open Data API 發送 GET 請求
+            const url = `${CWA_BASE_URL}/${encodeURIComponent(state.datasetId)}?Authorization=${encodeURIComponent(state.apiKey.trim())}`;
+            const response = await fetch(url, { method: 'GET', headers: { 'Accept': 'application/json' } });
+
+            if (!response.ok) {
+              throw new Error(`HTTP 錯誤狀態碼：${response.status}（請確認 API Key 是否有效）`);
+            }
+
+            jsonData = await response.json();
+            if (jsonData.success === 'false') {
+              throw new Error('CWA API 回傳失敗，請檢查授權碼與資料集代碼');
+            }
+
+            state.isDemoMode = false;
+            updateConnectionBadge('live');
+            if (isManual) {
+              showToast(`已成功同步「${countyInfo.name}」最新氣象、紫外線與空品資訊！`, 'success');
+            }
+          }
+
+          state.rawResponse = jsonData;
+          const parsed = parseCwaResponse(jsonData);
+          state.locations = parsed.locations;
+
+          // 更新更新時間與重置倒數
+          const nowStr = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+          el.lastUpdatedTime.textContent = nowStr;
+          resetCountdown();
+
+          // 維持或初始化鄉鎮選擇
+          const exists = state.locations.some(l => l.locName === state.selectedTownName);
+          if (!exists) {
+            const preferred = state.locations.find(l => l.locName === countyInfo.defaultTown) || state.locations[0];
+            state.selectedTownName = preferred ? preferred.locName : '';
+            state.selectedSlotIndex = 0;
+            state.selectedDayFilter = 'ALL';
+          }
+
+          renderTownshipControls();
+          renderDashboardForSelectedTown();
+
+        } catch (err) {
+          console.error('CWA API Fetch Error:', err);
+          updateConnectionBadge('error');
+          showToast(`連線 CWA API 失敗：${err.message}，自動切換為模擬備援資料。`, 'error');
+
+          // 自動降級至模擬資料確保畫面不中斷
+          const fallbackJson = generateMockCwaResponse(state.datasetId);
+          state.rawResponse = fallbackJson;
+          const parsed = parseCwaResponse(fallbackJson);
+          state.locations = parsed.locations;
+          if (!state.locations.some(l => l.locName === state.selectedTownName)) {
+            state.selectedTownName = state.locations[0]?.locName || '';
+          }
+          renderTownshipControls();
+          renderDashboardForSelectedTown();
+        } finally {
+          el.refreshIcon.classList.remove('animate-spin');
+        }
+      }
+
+      function updateConnectionBadge(status) {
+        if (status === 'live') {
+          el.dataSourceBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200';
+          el.dataSourceBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span><span>CWA 即時連線</span>`;
+        } else if (status === 'demo') {
+          el.dataSourceBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200';
+          el.dataSourceBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span><span>模擬即時模式 (Demo)</span>`;
+        } else {
+          el.dataSourceBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200';
+          el.dataSourceBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>連線異常（已啟用備援）</span>`;
+        }
+      }
+
+      // ==========================================
+      // 7. 畫面渲染邏輯
+      // ==========================================
+      function renderTownshipControls() {
+        el.townshipCount.textContent = state.locations.length;
+
+        // 下拉選單
+        el.townshipSelect.innerHTML = state.locations.map(loc =>
+          `<option value="${loc.locName}" ${loc.locName === state.selectedTownName ? 'selected' : ''}>${loc.locName}</option>`
+        ).join('');
+
+        // 快速標籤列
+        el.townshipPills.innerHTML = state.locations.map(loc => {
+          const active = loc.locName === state.selectedTownName;
+          return `
+            <button type="button" data-town="${loc.locName}"
+              class="town-pill shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                active
+                  ? 'bg-sky-600 text-white shadow-xs'
+                  : 'bg-white/80 hover:bg-sky-50 text-slate-700 border border-slate-200'
+              }">
+              ${loc.locName}
+            </button>
+          `;
+        }).join('');
+
+        // 綁定標籤點擊事件
+        el.townshipPills.querySelectorAll('.town-pill').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.selectedTownName = btn.dataset.town;
+            state.selectedSlotIndex = 0;
+            renderTownshipControls();
+            renderDashboardForSelectedTown();
+          });
+        });
+      }
+
+      function getCurrentLocationObj() {
+        return state.locations.find(l => l.locName === state.selectedTownName) || state.locations[0];
+      }
+
+      function renderDashboardForSelectedTown() {
+        const loc = getCurrentLocationObj();
+        if (!loc || !loc.slots.length) return;
+
+        // 更新行政區中繼資訊
+        el.locationMeta.textContent = `${loc.geocode} / ${loc.lat}°N, ${loc.lon}°E`;
+        el.timeSlotsCount.textContent = `${loc.slots.length} 筆時段`;
+
+        // 確保索引不越界
+        if (state.selectedSlotIndex >= loc.slots.length) {
+          state.selectedSlotIndex = 0;
+        }
+
+        const slot = loc.slots[state.selectedSlotIndex];
+        renderHeroAndMetrics(loc, slot, state.selectedSlotIndex);
+        renderDayFilters(loc.slots);
+        renderForecastList(loc.slots);
+        drawWeatherChart(loc.slots);
+      }
+
+      function renderHeroAndMetrics(loc, slot, idx) {
+        el.heroSlotBadge.textContent = idx === 0 ? '最新預報時段 (第 1 區間)' : `選定預報時段 (第 ${idx + 1} 區間)`;
+        el.heroLocationTitle.textContent = `${loc.countyName} ${loc.locName}`;
+        el.heroTimeRange.textContent = `預報時間：${slot.dateLabel} ${slot.timeLabel}`;
+        el.heroWeatherIcon.innerHTML = getWeatherSvg(slot.wx, 'w-14 h-14 sm:w-16 sm:h-16');
+        el.heroTemp.textContent = slot.temp !== null ? slot.temp : '--';
+        el.heroWx.textContent = slot.wx;
+        el.heroAt.textContent = slot.at !== null ? `${slot.at}°C` : '--°C';
+        el.heroCi.textContent = slot.ciDesc;
+        el.heroDescription.textContent = slot.description;
+
+        // 1. 紫外線指數 (UVI)
+        el.metricUvi.textContent = slot.uvi;
+        el.metricUviBadge.textContent = slot.uviInfo.level;
+        el.metricUviBadge.className = `px-2 py-0.5 rounded-md text-xs font-bold ${slot.uviInfo.badgeClass}`;
+        el.metricUviBar.className = `${slot.uviInfo.barClass} h-2 rounded-full transition-all duration-500`;
+        el.metricUviBar.style.width = `${Math.min(100, Math.round((slot.uvi / 12) * 100))}%`;
+        el.metricUviAdvice.textContent = slot.uviInfo.advice;
+        el.metricUviAdvice.title = slot.uviInfo.advice;
+
+        // 2. 空氣品質 (AQI)
+        el.metricAqi.textContent = slot.aqi;
+        el.metricAqiBadge.textContent = slot.aqiInfo.level;
+        el.metricAqiBadge.className = `px-2 py-0.5 rounded-md text-xs font-bold truncate max-w-[110px] ${slot.aqiInfo.badgeClass}`;
+        el.metricAqiBar.className = `${slot.aqiInfo.barClass} h-2 rounded-full transition-all duration-500`;
+        el.metricAqiBar.style.width = `${Math.min(100, Math.round((slot.aqi / 200) * 100))}%`;
+        el.metricAqiDetail.textContent = `PM2.5: ${slot.pm25} μg/m³ • ${slot.pollutant}`;
+
+        // 3. 降雨機率
+        el.metricPop.textContent = slot.pop;
+        el.metricPopBar.style.width = `${Math.min(100, Math.max(0, slot.pop))}%`;
+
+        // 4. 相對濕度
+        el.metricRh.textContent = slot.rh;
+        el.metricRhBar.style.width = `${Math.min(100, Math.max(0, slot.rh))}%`;
+        el.metricDewpoint.textContent = `${slot.dewPoint}°C`;
+
+        // 5. 風速
+        el.metricWs.textContent = slot.windSpeed;
+        el.metricBeaufort.textContent = `蒲福風級 ${slot.beaufort} 級`;
+
+        // 6. 風向
+        el.metricWd.textContent = slot.windDirection;
+        el.windCompassIcon.style.transform = `rotate(${getWindRotation(slot.windDirection)}deg)`;
+
+        if (slot.temp !== null && slot.at !== null) {
+          const diff = slot.at - slot.temp;
+          const sign = diff > 0 ? '+' : '';
+          el.metricTempDiff.textContent = `與實際溫差：${sign}${diff}°C`;
+        } else {
+          el.metricTempDiff.textContent = '與實際溫差：--°C';
+        }
+
+        // 渲染「外出注意」專區
+        renderOutdoorAdvisory(slot);
+      }
+
+      function renderOutdoorAdvisory(slot) {
+        const adv = slot.advisory;
+        el.advisoryLevelBadge.textContent = adv.overallLabel;
+        el.advisoryLevelBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-bold ${adv.overallBadgeClass}`;
+        el.aqiStationName.textContent = slot.aqiStation;
+
+        const toneMap = {
+          blue: 'bg-blue-50/90 border-blue-200 text-blue-900',
+          sky: 'bg-sky-50/90 border-sky-200 text-sky-900',
+          amber: 'bg-amber-50/90 border-amber-200 text-amber-900',
+          orange: 'bg-orange-50/90 border-orange-200 text-orange-900',
+          rose: 'bg-rose-50/90 border-rose-200 text-rose-900',
+          indigo: 'bg-indigo-50/90 border-indigo-200 text-indigo-900',
+          emerald: 'bg-emerald-50/90 border-emerald-200 text-emerald-900'
+        };
+
+        el.outdoorAdvisoryCards.innerHTML = adv.items.map(item => `
+          <div class="rounded-xl p-3.5 border ${toneMap[item.tone] || toneMap.emerald} flex flex-col justify-between">
+            <div>
+              <div class="text-[11px] font-semibold opacity-75 mb-1">${item.category}</div>
+              <div class="text-sm font-bold leading-snug">${item.title}</div>
+            </div>
+            <p class="text-xs opacity-85 mt-2 leading-relaxed">${item.detail}</p>
+          </div>
+        `).join('');
+      }
+
+      function renderDayFilters(slots) {
+        // 取得不重複日期
+        const uniqueDays = [];
+        slots.forEach(s => {
+          if (!uniqueDays.some(d => d.key === s.dateKey)) {
+            uniqueDays.push({ key: s.dateKey, label: s.dateLabel });
+          }
+        });
+
+        let html = `<button type="button" data-day="ALL" class="day-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+          state.selectedDayFilter === 'ALL' ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+        }">全部 (${slots.length})</button>`;
+
+        uniqueDays.forEach(day => {
+          const active = state.selectedDayFilter === day.key;
+          html += `<button type="button" data-day="${day.key}" class="day-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+            active ? 'bg-white text-sky-700 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+          }">${day.label}</button>`;
+        });
+
+        el.dayFilterGroup.innerHTML = html;
+        el.dayFilterGroup.querySelectorAll('.day-filter-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.selectedDayFilter = btn.dataset.day;
+            const loc = getCurrentLocationObj();
+            if (loc) {
+              renderDayFilters(loc.slots);
+              renderForecastList(loc.slots);
+            }
+          });
+        });
+      }
+
+      function renderForecastList(slots) {
+        const filtered = slots
+          .map((s, originalIndex) => ({ ...s, originalIndex }))
+          .filter(s => state.selectedDayFilter === 'ALL' || s.dateKey === state.selectedDayFilter);
+
+        // 1. 卡片網格渲染（新增 UVI、AQI 與外出注意標籤）
+        el.forecastCardsGrid.innerHTML = filtered.map(slot => {
+          const isSelected = slot.originalIndex === state.selectedSlotIndex;
+          return `
+            <div data-slot-index="${slot.originalIndex}"
+              class="forecast-item-card rounded-2xl p-4 border transition cursor-pointer flex flex-col justify-between ${
+                isSelected
+                  ? 'bg-sky-50/90 border-sky-500 ring-2 ring-sky-500/20 shadow-md'
+                  : 'bg-white/80 hover:bg-white border-slate-200/80 hover:border-sky-300 shadow-xs'
+              }">
+              <div>
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold text-slate-500">${slot.dateLabel}</span>
+                  ${isSelected
+                    ? '<span class="px-2 py-0.5 rounded-full bg-sky-600 text-white text-[10px] font-bold">目前檢視</span>'
+                    : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${slot.advisory.overallBadgeClass}">${slot.advisory.shortSummary}</span>`
+                  }
+                </div>
+                <div class="text-sm font-bold text-slate-800 mt-0.5">${slot.timeLabel}</div>
+
+                <div class="my-3 flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-11 h-11 rounded-xl bg-slate-800 flex items-center justify-center shrink-0">
+                      ${getWeatherSvg(slot.wx, 'w-7 h-7')}
+                    </div>
+                    <div>
+                      <div class="text-2xl font-bold text-slate-900">${slot.temp ?? '--'}°C</div>
+                      <div class="text-xs font-medium text-slate-600 line-clamp-1">${slot.wx}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-2.5 border-t border-slate-200/70 grid grid-cols-4 gap-1 text-[11px] text-slate-600">
+                <div>
+                  <span class="text-slate-400 block">降雨</span>
+                  <strong class="text-blue-600 font-semibold">${slot.pop}%</strong>
+                </div>
+                <div>
+                  <span class="text-slate-400 block">紫外線</span>
+                  <strong class="text-amber-600 font-semibold">UV ${slot.uvi}</strong>
+                </div>
+                <div>
+                  <span class="text-slate-400 block">空品</span>
+                  <strong class="text-emerald-600 font-semibold">AQI ${slot.aqi}</strong>
+                </div>
+                <div>
+                  <span class="text-slate-400 block">濕度</span>
+                  <strong class="text-slate-700 font-semibold">${slot.rh}%</strong>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // 2. 表格渲染（新增紫外線、空氣品質與外出注意重點欄位）
+        el.forecastTableBody.innerHTML = filtered.map(slot => {
+          const isSelected = slot.originalIndex === state.selectedSlotIndex;
+          return `
+            <tr data-slot-index="${slot.originalIndex}" class="forecast-item-row transition cursor-pointer ${
+              isSelected ? 'bg-sky-50 font-medium' : 'hover:bg-slate-50'
+            }">
+              <td class="px-3.5 py-3 whitespace-nowrap">
+                <div class="text-xs text-slate-500">${slot.dateLabel}</div>
+                <div class="text-sm font-semibold text-slate-800">${slot.timeLabel}</div>
+              </td>
+              <td class="px-3.5 py-3 whitespace-nowrap">
+                <div class="flex items-center gap-2">
+                  <span class="w-7 h-7 rounded-lg bg-slate-800 inline-flex items-center justify-center shrink-0">
+                    ${getWeatherSvg(slot.wx, 'w-4 h-4')}
+                  </span>
+                  <span class="text-slate-800">${slot.wx}</span>
+                </div>
+              </td>
+              <td class="px-3.5 py-3 whitespace-nowrap text-right">
+                <span class="font-bold text-slate-900">${slot.temp ?? '--'}°C</span>
+                <span class="text-xs text-slate-500 ml-1">(體感 ${slot.at ?? '--'}°C)</span>
+              </td>
+              <td class="px-3.5 py-3 whitespace-nowrap text-right">
+                <span class="inline-block px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold text-xs">${slot.pop}%</span>
+              </td>
+              <td class="px-3.5 py-3 whitespace-nowrap text-center">
+                <span class="inline-block px-2 py-0.5 rounded-md text-xs font-bold ${slot.uviInfo.badgeClass}">${slot.uvi} (${slot.uviInfo.level})</span>
+              </td>
+              <td class="px-3.5 py-3 whitespace-nowrap text-center">
+                <span class="inline-block px-2 py-0.5 rounded-md text-xs font-bold ${slot.aqiInfo.badgeClass}">${slot.aqi} (${slot.aqiInfo.level})</span>
+              </td>
+              <td class="px-3.5 py-3 whitespace-nowrap text-slate-700 text-xs">${slot.windDirection} (${slot.windSpeed} m/s)</td>
+              <td class="px-3.5 py-3 whitespace-nowrap">
+                <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-semibold ${slot.advisory.overallBadgeClass}">${slot.advisory.shortSummary}</span>
+              </td>
+            </tr>
+          `;
+        }).join('');
+
+        // 綁定點擊連動事件
+        const bindSelect = (selector) => {
+          document.querySelectorAll(selector).forEach(node => {
+            node.addEventListener('click', () => {
+              state.selectedSlotIndex = Number(node.dataset.slotIndex);
+              renderDashboardForSelectedTown();
+            });
+          });
+        };
+        bindSelect('.forecast-item-card');
+        bindSelect('.forecast-item-row');
+      }
+
+      // ==========================================
+      // 8. HTML5 Canvas 互動式溫度與降雨趨勢圖
+      // ==========================================
+      function drawWeatherChart(slots) {
+        const canvas = el.weatherChart;
+        const wrapper = el.chartWrapper;
+        if (!canvas || !wrapper || !slots.length) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = wrapper.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+
+        const width = rect.width;
+        const height = rect.height;
+        const pad = { top: 28, right: 36, bottom: 42, left: 38 };
+        const plotW = width - pad.left - pad.right;
+        const plotH = height - pad.top - pad.bottom;
+
+        ctx.clearRect(0, 0, width, height);
+
+        const temps = slots.map(s => (s.temp !== null ? s.temp : 20));
+        const minTemp = Math.floor(Math.min(...temps) - 2);
+        const maxTemp = Math.ceil(Math.max(...temps) + 2);
+        const tempRange = Math.max(4, maxTemp - minTemp);
+
+        // 繪製水平格線與左側溫度刻度
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.font = '11px Inter, sans-serif';
+        ctx.fillStyle = '#64748b';
+        ctx.textAlign = 'right';
+
+        const gridSteps = 4;
+        for (let i = 0; i <= gridSteps; i++) {
+          const y = pad.top + (plotH / gridSteps) * i;
+          ctx.beginPath();
+          ctx.moveTo(pad.left, y);
+          ctx.lineTo(width - pad.right, y);
+          ctx.stroke();
+
+          const tVal = Math.round(maxTemp - (tempRange / gridSteps) * i);
+          ctx.fillText(`${tVal}°`, pad.left - 8, y + 4);
+
+          // 右側降雨機率刻度 (0% ~ 100%)
+          ctx.textAlign = 'left';
+          const pVal = Math.round(100 - (100 / gridSteps) * i);
+          ctx.fillText(`${pVal}%`, width - pad.right + 6, y + 4);
+          ctx.textAlign = 'right';
+        }
+
+        const stepX = slots.length > 1 ? plotW / (slots.length - 1) : plotW;
+        state.chartPoints = [];
+
+        // 1. 繪製降雨機率長條圖
+        const barWidth = Math.max(6, Math.min(18, stepX * 0.48));
+        slots.forEach((slot, idx) => {
+          const x = pad.left + idx * stepX;
+          const popHeight = (slot.pop / 100) * plotH;
+          const yPop = pad.top + plotH - popHeight;
+
+          ctx.fillStyle = idx === state.selectedSlotIndex
+            ? 'rgba(2, 132, 199, 0.45)'
+            : 'rgba(56, 189, 248, 0.28)';
+          ctx.beginPath();
+          ctx.roundRect(x - barWidth / 2, yPop, barWidth, popHeight, [4, 4, 0, 0]);
+          ctx.fill();
+        });
+
+        // 2. 計算溫度折線座標
+        slots.forEach((slot, idx) => {
+          const x = pad.left + idx * stepX;
+          const tVal = slot.temp !== null ? slot.temp : minTemp;
+          const y = pad.top + plotH - ((tVal - minTemp) / tempRange) * plotH;
+          state.chartPoints.push({ x, y, idx, slot });
+        });
+
+        // 3. 繪製溫度漸層填充區
+        const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + plotH);
+        grad.addColorStop(0, 'rgba(249, 115, 22, 0.25)');
+        grad.addColorStop(1, 'rgba(249, 115, 22, 0.0)');
+
+        ctx.beginPath();
+        state.chartPoints.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.lineTo(state.chartPoints[state.chartPoints.length - 1].x, pad.top + plotH);
+        ctx.lineTo(state.chartPoints[0].x, pad.top + plotH);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // 4. 繪製溫度折線
+        ctx.beginPath();
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = 'round';
+        state.chartPoints.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.stroke();
+
+        // 4.1 選配繪製：紫外線指數 (UVI 0~12) 虛線曲線
+        if (state.showChartUvi) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.strokeStyle = '#eab308';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+          state.chartPoints.forEach((pt, idx) => {
+            const uviNorm = Math.min(1, Math.max(0, pt.slot.uvi / 12));
+            const yUvi = pad.top + plotH - uviNorm * plotH;
+            if (idx === 0) ctx.moveTo(pt.x, yUvi);
+            else ctx.lineTo(pt.x, yUvi);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4.2 選配繪製：空氣品質 (AQI 0~200) 點虛線曲線
+        if (state.showChartAqi) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.strokeStyle = '#10b981';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([2, 3]);
+          state.chartPoints.forEach((pt, idx) => {
+            const aqiNorm = Math.min(1, Math.max(0, pt.slot.aqi / 200));
+            const yAqi = pad.top + plotH - aqiNorm * plotH;
+            if (idx === 0) ctx.moveTo(pt.x, yAqi);
+            else ctx.lineTo(pt.x, yAqi);
+          });
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 5. 繪製節點、溫度標籤與 X 軸時間標籤
+        ctx.textAlign = 'center';
+        const labelEvery = width < 640 ? 3 : 2;
+        state.chartPoints.forEach((pt, idx) => {
+          const isSelected = idx === state.selectedSlotIndex;
+
+          // 節點圓點
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, isSelected ? 6 : 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = isSelected ? '#ea580c' : '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = isSelected ? 2.5 : 2;
+          ctx.strokeStyle = '#f97316';
+          ctx.stroke();
+
+          // 節點上方溫度數字（每隔幾點或選定點顯示）
+          if (isSelected || idx % labelEvery === 0) {
+            ctx.font = isSelected ? 'bold 12px Inter, sans-serif' : '11px Inter, sans-serif';
+            ctx.fillStyle = isSelected ? '#c2410c' : '#334155';
+            ctx.fillText(`${pt.slot.temp ?? '--'}°`, pt.x, pt.y - 10);
+          }
+
+          // X 軸時間與跨日標示
+          if (idx % labelEvery === 0) {
+            ctx.font = '10px Inter, sans-serif';
+            ctx.fillStyle = '#475569';
+            ctx.fillText(pt.slot.shortTime, pt.x, height - 22);
+
+            if (idx === 0 || pt.slot.shortTime === '00:00' || pt.slot.shortTime === '03:00') {
+              ctx.fillStyle = '#0284c7';
+              ctx.font = 'bold 10px Inter, sans-serif';
+              ctx.fillText(pt.slot.dateLabel.slice(0, 5), pt.x, height - 8);
+            }
+          }
+        });
+      }
+
+      // 圖表滑鼠與觸控互動
+      function handleChartPointerMove(clientX) {
+        if (!state.chartPoints.length) return;
+        const rect = el.weatherChart.getBoundingClientRect();
+        const relX = clientX - rect.left;
+
+        let nearest = state.chartPoints[0];
+        let minDist = Infinity;
+        for (const pt of state.chartPoints) {
+          const dist = Math.abs(pt.x - relX);
+          if (dist < minDist) {
+            minDist = dist;
+            nearest = pt;
+          }
+        }
+
+        if (minDist <= 45) {
+          el.chartTooltip.classList.remove('hidden');
+          el.tooltipTime.textContent = `${nearest.slot.dateLabel} ${nearest.slot.timeLabel}`;
+          el.tooltipWx.textContent = nearest.slot.wx;
+          el.tooltipTemp.textContent = `${nearest.slot.temp ?? '--'}°C / ${nearest.slot.at ?? '--'}°C`;
+          el.tooltipPop.textContent = `${nearest.slot.pop}%`;
+          el.tooltipUvi.textContent = `${nearest.slot.uvi} (${nearest.slot.uviInfo.level})`;
+          el.tooltipAqi.textContent = `${nearest.slot.aqi} (${nearest.slot.aqiInfo.level})`;
+
+          // 避免提示框超出右側邊界
+          const tooltipW = 185;
+          let leftPos = nearest.x + 12;
+          if (leftPos + tooltipW > rect.width) {
+            leftPos = nearest.x - tooltipW - 12;
+          }
+          el.chartTooltip.style.left = `${Math.max(8, leftPos)}px`;
+          el.chartTooltip.style.top = `${Math.max(8, nearest.y - 30)}px`;
+        } else {
+          el.chartTooltip.classList.add('hidden');
+        }
+      }
+
+      function handleChartClick(clientX) {
+        if (!state.chartPoints.length) return;
+        const rect = el.weatherChart.getBoundingClientRect();
+        const relX = clientX - rect.left;
+
+        let nearest = state.chartPoints[0];
+        let minDist = Infinity;
+        for (const pt of state.chartPoints) {
+          const dist = Math.abs(pt.x - relX);
+          if (dist < minDist) {
+            minDist = dist;
+            nearest = pt;
+          }
+        }
+        if (minDist <= 50) {
+          state.selectedSlotIndex = nearest.idx;
+          renderDashboardForSelectedTown();
+        }
+      }
+
+      // ==========================================
+      // 9. 自動更新計時器
+      // ==========================================
+      function resetCountdown() {
+        state.countdownSec = state.refreshIntervalSec;
+        updateCountdownDisplay();
+      }
+
+      function updateCountdownDisplay() {
+        const mins = String(Math.floor(state.countdownSec / 60)).padStart(2, '0');
+        const secs = String(state.countdownSec % 60).padStart(2, '0');
+        el.countdownBadge.textContent = state.autoRefresh ? `${mins}:${secs}` : '已暫停';
+      }
+
+      function startAutoRefreshTimer() {
+        if (state.timerId) clearInterval(state.timerId);
+        state.timerId = setInterval(() => {
+          if (!state.autoRefresh) return;
+          state.countdownSec -= 1;
+          if (state.countdownSec <= 0) {
+            fetchWeatherData(false);
+            resetCountdown();
+          } else {
+            updateCountdownDisplay();
+          }
+        }, 1000);
+      }
+
+      // ==========================================
+      // 10. 事件監聽與初始化
+      // ==========================================
+      function initEvents() {
+        // 預設填入已儲存的 Key 與資料集
+        if (state.apiKey) {
+          el.cwaApiKeyInput.value = state.apiKey;
+        }
+        if (state.moenvApiKey) {
+          el.moenvApiKeyInput.value = state.moenvApiKey;
+        }
+        el.countySelect.value = state.datasetId;
+
+        // 切換設定面板
+        const toggleSettings = () => el.apiSettingsPanel.classList.toggle('hidden');
+        el.toggleApiPanelMobile.addEventListener('click', toggleSettings);
+        el.toggleApiPanelDesktop.addEventListener('click', toggleSettings);
+
+        // 顯示/隱藏金鑰
+        el.toggleKeyVisibility.addEventListener('click', () => {
+          const isPwd = el.cwaApiKeyInput.type === 'password';
+          el.cwaApiKeyInput.type = isPwd ? 'text' : 'password';
+          el.moenvApiKeyInput.type = isPwd ? 'text' : 'password';
+          el.toggleKeyVisibility.textContent = isPwd ? '隱藏' : '顯示';
+        });
+
+        // 儲存並連線
+        el.saveAndFetchBtn.addEventListener('click', () => {
+          const val = el.cwaApiKeyInput.value.trim();
+          const moenvVal = el.moenvApiKeyInput.value.trim();
+          if (!val && !moenvVal) {
+            showToast('請先輸入 CWA 或環境部 Authorization API Key', 'warning');
+            return;
+          }
+          if (val) {
+            state.apiKey = val;
+            localStorage.setItem(STORAGE_KEY_API, val);
+          }
+          if (moenvVal) {
+            state.moenvApiKey = moenvVal;
+            localStorage.setItem(STORAGE_KEY_MOENV_API, moenvVal);
+          }
+          state.isDemoMode = false;
+          fetchWeatherData(true);
+        });
+
+        // 切換模擬模式
+        el.useDemoModeBtn.addEventListener('click', () => {
+          state.isDemoMode = true;
+          fetchWeatherData(true);
+        });
+
+        // 清除金鑰
+        el.clearKeyBtn.addEventListener('click', () => {
+          state.apiKey = '';
+          state.moenvApiKey = '';
+          el.cwaApiKeyInput.value = '';
+          el.moenvApiKeyInput.value = '';
+          localStorage.removeItem(STORAGE_KEY_API);
+          localStorage.removeItem(STORAGE_KEY_MOENV_API);
+          showToast('已清除儲存的金鑰，切換回模擬即時模式。', 'info');
+          fetchWeatherData(false);
+        });
+
+        // 立即手動更新
+        el.manualRefreshBtn.addEventListener('click', () => fetchWeatherData(true));
+
+        // 自動更新開關與頻率
+        el.autoRefreshToggle.addEventListener('change', (e) => {
+          state.autoRefresh = e.target.checked;
+          updateCountdownDisplay();
+        });
+        el.refreshIntervalSelect.addEventListener('change', (e) => {
+          state.refreshIntervalSec = Number(e.target.value);
+          resetCountdown();
+        });
+
+        // 縣市切換
+        el.countySelect.addEventListener('change', (e) => {
+          state.datasetId = e.target.value;
+          localStorage.setItem(STORAGE_KEY_DATASET, state.datasetId);
+          state.selectedTownName = '';
+          state.selectedSlotIndex = 0;
+          state.selectedDayFilter = 'ALL';
+          fetchWeatherData(true);
+        });
+
+        // 鄉鎮下拉選單切換
+        el.townshipSelect.addEventListener('change', (e) => {
+          state.selectedTownName = e.target.value;
+          state.selectedSlotIndex = 0;
+          renderTownshipControls();
+          renderDashboardForSelectedTown();
+        });
+
+        // 視圖切換（卡片 / 表格）
+        el.viewCardsBtn.addEventListener('click', () => {
+          state.viewMode = 'cards';
+          el.viewCardsBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 shadow-xs transition cursor-pointer';
+          el.viewTableBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+          el.forecastCardsGrid.classList.remove('hidden');
+          el.forecastTableWrapper.classList.add('hidden');
+        });
+        el.viewTableBtn.addEventListener('click', () => {
+          state.viewMode = 'table';
+          el.viewTableBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-800 shadow-xs transition cursor-pointer';
+          el.viewCardsBtn.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer';
+          el.forecastCardsGrid.classList.add('hidden');
+          el.forecastTableWrapper.classList.remove('hidden');
+        });
+
+        // 圖表額外指標開關 (UVI / AQI)
+        el.toggleChartUvi.addEventListener('change', (e) => {
+          state.showChartUvi = e.target.checked;
+          const loc = getCurrentLocationObj();
+          if (loc) drawWeatherChart(loc.slots);
+        });
+        el.toggleChartAqi.addEventListener('change', (e) => {
+          state.showChartAqi = e.target.checked;
+          const loc = getCurrentLocationObj();
+          if (loc) drawWeatherChart(loc.slots);
+        });
+
+        // 圖表互動事件
+        el.weatherChart.addEventListener('mousemove', (e) => handleChartPointerMove(e.clientX));
+        el.weatherChart.addEventListener('mouseleave', () => el.chartTooltip.classList.add('hidden'));
+        el.weatherChart.addEventListener('click', (e) => handleChartClick(e.clientX));
+        el.weatherChart.addEventListener('touchstart', (e) => {
+          if (e.touches[0]) {
+            handleChartPointerMove(e.touches[0].clientX);
+            handleChartClick(e.touches[0].clientX);
+          }
+        }, { passive: true });
+
+        // 視窗縮放重繪 Canvas
+        window.addEventListener('resize', () => {
+          const loc = getCurrentLocationObj();
+          if (loc) drawWeatherChart(loc.slots);
+        });
+
+        // JSON 原始欄位檢視器 Modal
+        el.openInspectorBtn.addEventListener('click', () => {
+          const loc = getCurrentLocationObj();
+          if (!loc) return;
+
+          const allBadges = [...loc.detectedElements, '紫外線指數 (UVI)', '空氣品質 (AQI / PM2.5)', '外出注意 (Outdoor Advisory)'];
+          el.fieldMappingBadges.innerHTML = allBadges.map(name =>
+            `<span class="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-mono font-semibold">✓ ${name}</span>`
+          ).join('');
+
+          const previewObj = {
+            datasetId: state.datasetId,
+            supplementaryEndpoints: {
+              uvIndex: CWA_UV_ENDPOINT,
+              airQuality: 'MOENV aqx_p_432'
+            },
+            countyName: loc.countyName,
+            locationName: loc.locName,
+            geocode: loc.geocode,
+            coordinates: { latitude: loc.lat, longitude: loc.lon },
+            normalizedSelectedSlot: loc.slots[state.selectedSlotIndex] || null,
+            rawWeatherElementsSample: (loc.rawLocation?.WeatherElement || []).slice(0, 3)
+          };
+
+          el.inspectorJsonContent.textContent = JSON.stringify(previewObj, null, 2);
+          el.inspectorModal.classList.remove('hidden');
+        });
+
+        el.closeInspectorBtn.addEventListener('click', () => el.inspectorModal.classList.add('hidden'));
+        el.inspectorModal.addEventListener('click', (e) => {
+          if (e.target === el.inspectorModal) el.inspectorModal.classList.add('hidden');
+        });
+
+        el.copyJsonBtn.addEventListener('click', () => {
+          const textarea = document.createElement('textarea');
+          textarea.value = el.inspectorJsonContent.textContent;
+          document.body.appendChild(textarea);
+          textarea.select();
+          try {
+            document.execCommand('copy');
+            showToast('已複製 JSON 結構至剪貼簿！', 'success');
+          } catch (err) {
+            showToast('複製失敗，請手動選取複製', 'error');
+          }
+          document.body.removeChild(textarea);
+        });
+      }
+
+      // 啟動應用程式
+      window.addEventListener('load', () => {
+        initEvents();
+        startAutoRefreshTimer();
+        fetchWeatherData(false);
+      });
+    })();
+  </script>
+</body>
+</html>
